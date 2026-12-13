@@ -3246,8 +3246,15 @@ let snapReady=true;
 function readInput(){for(const h of hands){h.locPrev.copy(h.locCur);h.ptrig=h.trig;h.pa=h.a;h.pb=h.b}
   for(const h of hands){if(!h.grip3)continue;h.locCur.copy(h.grip3.position);h.qLoc.copy(h.grip3.quaternion);const gp=h.src?.gamepad;if(!gp)continue;
     h.trig=gp.buttons[0]?.value>.5?1:0;h.grip=gp.buttons[1]?.value>.6&&!menu.open?1:0;h.st=gp.buttons[3]?.pressed?1:0;if(h.st&&!h.pst&&piloting)exitMech();h.pst=h.st;h.a=gp.buttons[4]?.pressed?1:0;h.b=gp.buttons[5]?.pressed?1:0;
-    if(h.i===1){const sx=gp.axes[2]||0;if(Math.abs(sx)>.7&&snapReady){snapReady=false;snapTurn(sx>0?-Math.PI/6:Math.PI/6)}if(Math.abs(sx)<.3)snapReady=true}}
+    if(h.i===0){const jx=gp.axes[2]||0,jy=gp.axes[3]||0,jl=Math.hypot(jx,jy);P.joy=jl>.15&&!menu.open;JOY.set(jx,jy).multiplyScalar(jl>.15?Math.min(1,(jl-.15)/.75)/jl:0)}if(h.i===1){const sx=gp.axes[2]||0;if(Math.abs(sx)>.7&&snapReady){snapReady=false;snapTurn(sx>0?-Math.PI/6:Math.PI/6)}if(Math.abs(sx)<.3)snapReady=true}}
   for(const h of hands){if(h.a&&!h.pa){if(h.i===0){if(menu.open&&menu.page==='spawn')closeMenu();else openMenu('spawn')}else if(!menu.open)cycle(1)}if(h.b&&!h.pb){menu.open?closeMenu():openMenu()}}}
+/* left-stick walking, works alongside arm-swing movement */
+const JOY=new T.Vector2(),_jq=new T.Quaternion(),_jf=new V3(),_jr=new V3(),_jd=new V3();
+function joyMove(dt,anyPrev){if(!P.joy||!inGame)return;camera.getWorldQuaternion(_jq);_jf.set(0,0,-1).applyQuaternion(_jq);_jf.y=0;if(_jf.lengthSq()<1e-4)return;_jf.normalize();_jr.set(-_jf.z,0,_jf.x);
+  _jd.copy(_jf).multiplyScalar(-JOY.y).addScaledVector(_jr,JOY.x);const sp=3.2*P.S;
+  if(anyPrev){rig.position.addScaledVector(_jd,sp*.6*dt);return}
+  if(P.grounded&&P.gtag!=='ice'){const k=1-Math.exp(-18*dt);P.vel.x+=(_jd.x*sp-P.vel.x)*k;P.vel.z+=(_jd.z*sp-P.vel.z)*k}
+  else{const hv=_jd.x*P.vel.x+_jd.z*P.vel.z;if(hv<sp)P.vel.addScaledVector(_jd,sp*(P.grounded?1.5:2.2)*dt)}}
 function snapTurn(a){rig.updateMatrixWorld();const c=camWorld();rig.position.sub(c).applyAxisAngle(Y,a).add(c);rig.rotation.y+=a;rig.updateMatrixWorld();P.vel.applyAxisAngle(Y,a);for(const v of rh)v.applyAxisAngle(Y,a);for(const h of hands)if(h.last&&!h.touch)h.last=null}
 
 /* =====================================================================
@@ -3267,7 +3274,7 @@ function step(dt,a){simT+=dt;rig.updateMatrixWorld();_rp.copy(rig.position);
   rig.updateMatrixWorld();
   for(const[ly,r]of[[.45*P.S,.45*P.S],[null,.2*P.S]]){_t.set(camera.position.x,0,camera.position.z).applyMatrix4(rig.matrixWorld);_t.y=ly===null?camWorld().y:rig.position.y+ly;_o.copy(_t);
     if(resolve(_t,r,_n)){_d.subVectors(_t,_o);if(_n.y>.55){const dep=_d.length();_d.set(0,dep/Math.max(_n.y,.6),0)}rig.position.add(_d);const vn=P.vel.dot(_n);if(vn<0)P.vel.addScaledVector(_n,-vn);if(_n.y>.55){P.grounded=true;P.gtag=HIT.tag}rig.updateMatrixWorld()}}
-  if(P.grounded&&!anyPrev){const k=Math.exp(-FRIC(P.gtag,rig.position)*dt);P.vel.x*=k;P.vel.z*=k;if(Math.hypot(P.vel.x,P.vel.z)<.45&&P.gtag!=='ice'){P.vel.x=0;P.vel.z=0}const hs=Math.hypot(P.vel.x,P.vel.z);if(hs>1.2&&P.gtag==='ground'&&snowOK(rig.position)){const b=playerBody();defStamp(b.x,b.z,.3,.45+Math.min(.4,hs*.05),0)}}
+  if(P.grounded&&!anyPrev){const k=Math.exp(-FRIC(P.gtag,rig.position)*dt);P.vel.x*=k;P.vel.z*=k;if(Math.hypot(P.vel.x,P.vel.z)<.45&&P.gtag!=='ice'&&!P.joy){P.vel.x=0;P.vel.z=0}const hs=Math.hypot(P.vel.x,P.vel.z);if(hs>1.2&&P.gtag==='ground'&&snowOK(rig.position)){const b=playerBody();defStamp(b.x,b.z,.3,.45+Math.min(.4,hs*.05),0)}}joyMove(dt,anyPrev);
   waterCross(_t.copy(_rp).setY(_rp.y+.3),_o.copy(rig.position).setY(rig.position.y+.3),P.vel,1.6);if(WATER>-50&&rig.position.y+.3<WATER){P.vel.multiplyScalar(1-1.8*dt);if(rnd()<dt*3&&P.vel.lengthSq()>2)sfx('splash',rig.position,.4)}
   /* ---- Gorilla Locomotion (port of GorillaLocomotion.Player.Update) ---- */
   const S_=P.S||1,HR=.05*S_,MAXARM=1.5*S_,UNSTICK=1*S_,GN=2*9.8*dt*dt,head=camWorld();
