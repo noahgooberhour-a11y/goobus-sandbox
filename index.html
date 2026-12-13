@@ -996,7 +996,22 @@ function sfx(k,pos,vol=1,x=0){if(!AC)return;const t=AC.currentTime,out=AC.create
     case'splash':nz(out,t,.35,'bandpass',1200,.5,.7,400);break}}
 let musicI=0,musicTarget=0,nextNote=0,step16=0,musicTimer=null;
 const BASS=[0,0,7,0,3,0,10,7,0,0,7,0,5,3,0,10];
+/* Christmas village: Jingle Bells (James Lord Pierpont, 1857, public domain), bells + sleigh bells + bass */
+const JB=(()=>{const N={C:0,D:2,E:4,F:5,G:7,A:9,B:11};const parse=str=>str.trim().split(/\s+/).map(t=>({n:N[t[0]],d:+t.slice(1)}));
+  const A='E2 E2 E4 E2 E2 E4 E2 G2 C3 D1 E8',B1='F2 F2 F3 F1 F2 E2 E2 E1 E1 E2 D2 D2 E2 D4 G4',B2='F2 F2 F3 F1 F2 E2 E2 E1 E1 G2 G2 F2 D2 C8';
+  const mel=[...parse(A),...parse(B1),...parse(A),...parse(B2)];const ev=new Map();let u=0;for(const m of mel){ev.set(u,m);u+=m.d}
+  const roots=[0,0,0,0,5,0,7,0,0,0,0,0,5,0,7,0];return{ev,len:u,roots}})();
+let xstep=0,xnext=0,wasSnow=false;
+function bell(t,f,v){for(const[k,g]of[[1,.5],[2.76,.18],[5.4,.07]]){const o=AC.createOscillator();o.type='sine';o.frequency.value=f*k;const a=AC.createGain();a.gain.setValueAtTime(v*g,t);a.gain.exponentialRampToValueAtTime(.0005,t+(k===1?1.1:.4));o.connect(a).connect(musicBus);o.start(t);o.stop(t+1.2)}}
+function xmasTick(){const e8=.22;if(!wasSnow){xnext=AC.currentTime+.1;xstep=0;wasSnow=true}
+  while(xnext<AC.currentTime+.15){const t=xnext,u=xstep%JB.len,m=JB.ev.get(u);
+    if(m)bell(t,523.25*Math.pow(2,m.n/12),.32);
+    nz(musicBus,t,.07,'highpass',6500,.16+(u%2?0:.08),1.5);if(u%4===2)nz(musicBus,t+.05,.05,'highpass',8000,.1,2);
+    if(u%4===0){const r=JB.roots[(u/8|0)%16];const f=65.4*Math.pow(2,r/12);osc(musicBus,t,.35,'triangle',f,f,.5);osc(musicBus,t,.2,'sine',f*2,f*2,.12)}
+    if(u%8===4){const r=JB.roots[(u/8|0)%16];for(const k of[4,7])osc(musicBus,t,.25,'triangle',261.6*Math.pow(2,(r+k)/12),261.6*Math.pow(2,(r+k)/12),.05)}
+    xnext+=e8;xstep++}}
 function startMusic(){nextNote=AC.currentTime+.1;musicTimer=setInterval(()=>{if(!AC)return;const spb=60/122/4;
+  if(S.map==='snow'&&mode==='xr'){xmasTick();nextNote=AC.currentTime+.05;return}wasSnow=false;
   while(nextNote<AC.currentTime+.12){const t=nextNote,s=step16%16,I=musicI;
     if(s%4===0){osc(musicBus,t,.25,'sine',140,40,.9);}
     if(s%2===1||I>.5)nz(musicBus,t,.04,'highpass',7000,.12+.25*I);
@@ -2837,7 +2852,7 @@ function gameFrame(){const dt=Math.min(clock.getDelta(),.05);if(!MAP)return;
     for(const av of avatars())av.update(dt);if(!frozen){updatePieces(dt);updateBlobs(dt)}if(inGame){grabTick(dt);heldTick(dt)}mechTick(dt);netTick(dt);
     bellTick(dt);if(S.map==='snow'&&inGame){P.brT=(P.brT??2)-dt;if(P.brT<=0){P.brT=P.combat>0?1.4:3.2;const q=camera.getWorldQuaternion(new T.Quaternion()),f=new V3(0,0,-1).applyQuaternion(q);breath(camWorld().addScaledVector(f,.17).add(new V3(0,-.1,0)),f,.8)}}
     propCollide();P.regen-=dt;if(P.regen<=0)P.hp=Math.min(100,P.hp+(piloting?14:6)*dt);P.hurtT=Math.max(0,P.hurtT-dt*1.6);P.combat-=dt;drawArms();
-    musicTarget=inGame?clamp(P.vel.length()/9+(P.combat>0?.45:0),0,1):.1;musicI=lerp(musicI,musicTarget,1-Math.exp(-dt*1.5));
+    musicTarget=inGame?clamp(.35+P.vel.length()/12+(P.combat>0?.35:0),.35,1):.35;musicI=lerp(musicI,musicTarget,1-Math.exp(-dt*1.5));
     wristT-=dt;if(wristT<=0){wristT=.25;drawWrist()}hudM.visible=piloting;if(piloting){P.hudT=(P.hudT||0)-dt;if(P.hudT<=0){P.hudT=.1;drawHUD()}}hurtSph.material.opacity=P.hurtT*.45}
   updateLOD();heartTick(dt);DECU.uTime.value=simT;ENVU.uTime.value=simT;
   {const st=STIR.uStir.value,sv=STIR.uStirV.value;if(mode==='xr'){const pb=playerBody();st[0].set(pb.x,pb.y,pb.z,clamp(P.vel.length()/5,0,1));sv[0].copy(P.vel);hands.forEach((h,i)=>{st[i+1].set(h.pos.x,h.pos.y,h.pos.z,clamp(h.vel.length()/4,0,1));sv[i+1].copy(h.vel);if(h.thrusting){st[i+1].w=1;sv[i+1].set(0,0,8).applyQuaternion(h.quat)}})}else st.forEach(q=>q.set(0,-99,0,0))}
