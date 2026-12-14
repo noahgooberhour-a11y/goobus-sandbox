@@ -1231,8 +1231,8 @@ class Particles{constructor(n,additive,soft){this.n=n;this.i=0;this.dirty=false;
     #include <colorspace_fragment>
     }`});
   this.pts=new T.Points(g,this.mat);this.pts.frustumCulled=false;scene.add(this.pts)}
-  spawn(p,v,life,c,size,floor,grav){const i=this.i;this.i=(i+1)%this.n;this.p.setXYZ(i,p.x,p.y,p.z);this.v.setXYZ(i,v.x,v.y,v.z);this.t.setX(i,simT);this.l.setX(i,life);this.c.setXYZ(i,c.r,c.g,c.b);this.s.setX(i,size);this.f.setX(i,floor);this.g.setX(i,grav);this.dirty=true}
-  update(){this.mat.uniforms.uTime.value=simT;if(this.dirty){for(const a of[this.p,this.v,this.t,this.l,this.c,this.s,this.f,this.g])a.needsUpdate=true;this.dirty=false}}}
+  spawn(p,v,life,c,size,floor,grav){const i=this.i;if(this.lo===undefined||!this.dirty){this.lo=this.hi=i}else{if(i<this.lo)this.lo=i;if(i>this.hi)this.hi=i}this.i=(i+1)%this.n;this.p.setXYZ(i,p.x,p.y,p.z);this.v.setXYZ(i,v.x,v.y,v.z);this.t.setX(i,simT);this.l.setX(i,life);this.c.setXYZ(i,c.r,c.g,c.b);this.s.setX(i,size);this.f.setX(i,floor);this.g.setX(i,grav);this.dirty=true}
+  update(){this.mat.uniforms.uTime.value=simT;if(this.dirty){const lo=this.lo,n=this.hi-this.lo+1;for(const a of[this.p,this.v,this.t,this.l,this.c,this.s,this.f,this.g]){if(a.clearUpdateRanges){a.clearUpdateRanges();a.addUpdateRange(lo*a.itemSize,n*a.itemSize)}a.needsUpdate=true}this.dirty=false}}}
 let simT=0;
 const PB=new Particles(5000,false),PG=new Particles(3000,true);
 
@@ -1286,8 +1286,8 @@ function initAudio(){if(AC)return;try{AC=new AudioContext();master=AC.createGain
 function nz(out,t,dur,type,f,g,q=1,f2){const s=AC.createBufferSource();s.buffer=noiseBuf;const fl=AC.createBiquadFilter();fl.type=type;fl.frequency.setValueAtTime(f,t);if(f2)fl.frequency.exponentialRampToValueAtTime(f2,t+dur);fl.Q.value=q;
   const a=AC.createGain();a.gain.setValueAtTime(g,t);a.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(fl).connect(a).connect(out);s.start(t,rnd()*.5);s.stop(t+dur+.05)}
 function osc(out,t,dur,type,f,f2,g){const o=AC.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f2,t+dur);const a=AC.createGain();a.gain.setValueAtTime(g,t);a.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(a).connect(out);o.start(t);o.stop(t+dur+.05)}
-function sfx(k,pos,vol=1,x=0){if(!AC)return;const t=AC.currentTime,out=AC.createGain();out.gain.value=vol;
-  if(pos){const p=AC.createPanner();p.panningModel='HRTF';p.distanceModel='inverse';p.refDistance=1.5;p.rolloffFactor=1.2;p.positionX.value=pos.x;p.positionY.value=pos.y;p.positionZ.value=pos.z;out.connect(p).connect(master)}else out.connect(master);
+let sfxN=0,sfxT=0;function sfx(k,pos,vol=1,x=0){if(!AC)return;{const now=performance.now();if(now-sfxT>100){sfxT=now;sfxN=0}if(++sfxN>12)return}const t=AC.currentTime,out=AC.createGain();out.gain.value=vol;
+  if(pos){const p=AC.createPanner();p.panningModel='equalpower';p.distanceModel='inverse';p.refDistance=1.5;p.rolloffFactor=1.2;p.positionX.value=pos.x;p.positionY.value=pos.y;p.positionZ.value=pos.z;out.connect(p).connect(master)}else out.connect(master);
   switch(k){case'tear':nz(out,t,.045,'highpass',2600*_pm,.9,1);nz(out,t+.005,.09,'bandpass',1500*_pm,.6,2.5,900*_pm);break;
     case'gush':nz(out,t,.26,'bandpass',(480+rnd()*320)*_pm,.85,4,230*_pm);nz(out,t+.03,.3,'lowpass',900*_pm,.5,1,180);break;
     case'bthud':osc(out,t,.24,'sine',96*_pm,36,.95);nz(out,t,.12,'lowpass',320*_pm,.8,1,90);break;
@@ -1797,7 +1797,7 @@ function stainify(m,U){m.customProgramCacheKey=()=>'stain';m.onBeforeCompile=sh=
     .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,0.,stn);')}}
 // hit-stop + layered haptics + layered foley
 let hitStop=0;
-function impact(i,lethal,sever){if(lethal||sever){hitStop=Math.max(hitStop,lethal?.04:.025);haptic(i,1,lethal?40:25);setTimeout(()=>haptic(i,.7,lethal?55:30),lethal?70:45)}else haptic(i,.55,18)}
+function impact(i,lethal,sever){if(lethal||sever){hitStop=Math.max(hitStop,lethal?.025:0);haptic(i,1,lethal?40:25);setTimeout(()=>haptic(i,.7,lethal?55:30),lethal?70:45)}else haptic(i,.55,18)}
 function foley(p,spd,o={}){const v=clamp(spd/7,.15,1.2);if(o.sharp)sfx('slice',p,v*.8);sfx(o.sharp?'wet':'thud',p,v);if(o.sharp&&spd>4)sfx('squelch',p,v*.6);if(o.bone||spd>6.5)sfx('snap',p,v);if(o.sever||o.lethal)sfx('crunch',p,v*1.1)}
 
 /* =====================================================================
@@ -2352,7 +2352,7 @@ function meatTick(h,dt){const M=h.meat;if(!M)return;const on=h.w===10&&!P.lost[h
   if(!M.stuck&&spd>2.2&&M.cool<=0){
     for(const b of bots){if(!b.alive||b.pos.distanceTo(hk)>2.2)continue;let hit=null;for(const p of b.parts){if(!p.a)continue;const d=segSeg(M.prevTip,M.tip,p.a,p.b,_c1,_c2);if(d<p.r+.06){hit=_c1.clone();break}}
       if(hit){const dir=vel.clone().normalize();M.stuck={b,loc:b.root.worldToLocal(hit.clone()),t:0};M.cool=.4;hitBot(b,{dmg:8+Math.min(spd,12)*1.8,dir,pt:hit,wound:'hole',imp:dir.clone().multiplyScalar(Math.min(6,spd*.4))});
-        bleed(hit,dir.clone().negate(),.8,b.vel);sfx('wet',hit);sfx('clank',hit,.4);haptic(h.i,1,90);hitStop=Math.max(hitStop,.05);break}}
+        bleed(hit,dir.clone().negate(),.8,b.vel);sfx('wet',hit);sfx('clank',hit,.4);haptic(h.i,1,90);break}}
     if(!M.stuck)for(const av of avatars()){if(av.body.distanceTo(hk)>2.2)continue;for(const p of av.parts){if(!p.a)continue;const d=segSeg(M.prevTip,M.tip,p.a,p.b,_c1,_c2);if(d<p.r+.02){const dir=vel.clone().normalize();av.g.mark('hole',_c1,1,dir);av.g.mark('blood',_c1,1);bleed(_c1.clone(),dir,.8);sendPvp(av.id,10+spd*2,dir.clone().multiplyScalar(-2));sfx('wet',_c1);haptic(h.i,1,80);M.cool=.6;break}}}}
   // tension: drag them, and a hard yank tears a chunk out
   if(M.stuck){const b=M.stuck.b,to=_mv.subVectors(grip,hk),dist=to.length();to.divideScalar(dist||1);const slackLen=M.seg*L;
@@ -2391,7 +2391,7 @@ function saberState(h){return h.sab||(h.sab={on:false,ign:0,heat:0,over:0,off:ne
 function saberToggle(h,force){const s=saberState(h);if(s.over>0&&!force)return;s.on=force===false?false:!s.on;sfx(s.on?'ignite':'retract',h.pos,.9);haptic(h.i,s.on?.6:.3,s.on?60:30)}
 /* looping hum: pitch and brightness follow swing speed */
 function humFor(s,pos){if(!AC)return null;if(s.hum)return s.hum;const o1=AC.createOscillator(),o2=AC.createOscillator(),f=AC.createBiquadFilter(),g=AC.createGain(),p=AC.createPanner();
-  o1.type='sawtooth';o1.frequency.value=78;o2.type='sine';o2.frequency.value=157;f.type='lowpass';f.frequency.value=500;f.Q.value=4;g.gain.value=0;p.panningModel='HRTF';p.refDistance=.8;p.rolloffFactor=1.4;
+  o1.type='sawtooth';o1.frequency.value=78;o2.type='sine';o2.frequency.value=157;f.type='lowpass';f.frequency.value=500;f.Q.value=4;g.gain.value=0;p.panningModel='equalpower';p.refDistance=.8;p.rolloffFactor=1.4;
   o1.connect(f);o2.connect(f);f.connect(g).connect(p).connect(master);o1.start();o2.start();return s.hum={o1,o2,f,g,p}}
 function humTick(s,pos,spd){const H=humFor(s,pos);if(!H)return;const t=AC.currentTime,on=s.ign;H.g.gain.setTargetAtTime(on*(.045+Math.min(spd,10)*.012),t,.04);const k=1+Math.min(spd,12)*.07;
   H.o1.frequency.setTargetAtTime(78*k,t,.03);H.o2.frequency.setTargetAtTime(157*k*(1+s.heat*.15),t,.03);H.f.frequency.setTargetAtTime(420+spd*260+s.heat*900,t,.03);H.p.positionX.value=pos.x;H.p.positionY.value=pos.y;H.p.positionZ.value=pos.z}
@@ -2715,7 +2715,7 @@ function handPose(H,pose){const P_=HANDDATA.p,C=HANDDATA.c,a=H.mesh.geometry.att
 function gripPoseFor(h){const tr=h.trig||0;
   if(h.twoOf)return[.7,.75,.8,.85,.6];
   if(h.gr&&h.gr.kind==='piece')return[.6,.65,.7,.75,.5];if(h.gr)return[.85,.9,.92,.95,.8];
-  switch(h.w){case 11:case 12:return[.25+tr*.45,.86,.9,.95,.7];case 1:case 10:return[.85,.9,.92,.95,.75];case 2:return[.72,.78,.82,.86,.62];case 3:return[1,1,1,1,.9];case 7:return[.3+tr*.4,.86,.9,.95,.65]}
+  switch(h.w){case 11:case 12:return[.5+tr*.3,.86,.9,.95,.7];case 1:case 10:return[.85,.9,.92,.95,.75];case 2:return[.72,.78,.82,.86,.62];case 3:return[1,1,1,1,.9];case 7:return[.3+tr*.4,.86,.9,.95,.65]}
   if(h.grip>.5)return[1,1,1,1,.9];return[.18+tr*.62,.22,.25,.28,.12+tr*.2]}
 function handTick(dt){for(const h of hands){const arm=fpArms[h.i];if(!arm||!arm.ha)continue;const ha=arm.ha;
     if(!h.hand){h.hand=makeHandMesh(h.side,h.stainU);ha.g.add(h.hand.mesh)}
@@ -2736,8 +2736,12 @@ const BRASS=new T.MeshStandardMaterial({color:0xc9a043,metalness:1,roughness:.3}
 const CASEGEO=new T.CylinderGeometry(.0052,.0052,.03,10).rotateX(Math.PI/2),RIMGEO=new T.CylinderGeometry(.0065,.0065,.0015,12).rotateX(Math.PI/2).translate(0,0,.0155),TIPGEO=new T.ConeGeometry(.0048,.009,10).rotateX(-Math.PI/2).translate(0,0,-.0195),DENTGEO=new T.CircleGeometry(.0018,8).translate(0,0,.0164);
 function cartridge(){const g=new T.Group();g.add(new T.Mesh(CASEGEO,BRASS),new T.Mesh(RIMGEO,BRASS));const tip=new T.Mesh(TIPGEO,LEAD);g.add(tip);const dent=new T.Mesh(DENTGEO,PRIMER_HIT);g.add(dent);g.userData={tip,dent};return g}
 function setRound(g,st){g.visible=st!=='E';g.userData.tip.visible=st==='L';g.userData.dent.visible=st==='S'}
-const COLT_PITCH=-60*Math.PI/180;
-function makeRevolver(side){const g=new T.Group(),rv=new T.Group();rv.rotation.x=COLT_PITCH;if(side<0)rv.scale.x=-1;g.add(rv);const m=coltMat(),pv=CM.pivots;
+const COLT_PITCH=0;
+/* how each pistol sits in the hand: grip inside the curled fingers, trigger under the index pad (controller grip space, right hand; mirrored for the left) */
+const GUNFIT={colt:{p:[.0038,.033,-.0129],e:[-60,0,0]},acid:{p:[.0019,-.1118,-.1919],e:[-50,0,0]}};
+function gunFit(side,k){const f=new T.Group();f.userData.fitK=k;applyGunFit(f,side);return f}
+function applyGunFit(f,side){const F=GUNFIT[f.userData.fitK],d=Math.PI/180;f.position.set(F.p[0]*side,F.p[1],F.p[2]);f.quaternion.setFromEuler(new T.Euler(F.e[0]*d,F.e[1]*d*side,F.e[2]*d*side,'YXZ'));f.userData.side=side}
+function makeRevolver(side){const g=new T.Group(),rv=new T.Group();rv.rotation.x=COLT_PITCH;if(side<0)rv.scale.x=-1;const gf=gunFit(side,'colt');g.add(gf);gf.add(rv);g.userData.fit=gf;const m=coltMat(),pv=CM.pivots;
   const body=new T.Mesh(coltGeo('body'),m);body.castShadow=true;rv.add(body);
   const crane=new T.Group();crane.position.fromArray(pv.hinge);rv.add(crane);
   const cyl=new T.Group();cyl.position.set(pv.cyl[0]-pv.hinge[0],pv.cyl[1]-pv.hinge[1],0);crane.add(cyl);const cm=new T.Mesh(coltGeo('cyl'),m);cm.castShadow=true;cyl.add(cm);
@@ -2832,7 +2836,7 @@ function dropsTick(dt){for(let i=DROPS.length-1;i>=0;i--){const d=DROPS[i];d.t+=
 let ACIDGLTF=null,acidLoading=false;
 function loadAcidGun(){if(acidLoading)return;acidLoading=true;const bin=Uint8Array.from(atob(GBDATA(ACIDBLOB)),c=>c.charCodeAt(0)).buffer;
   new GLTFLoader().parse(bin,'',g=>{ACIDGLTF=g.scene;window.__ag=1;for(const h of hands){const W=h.weps[12];if(W&&W.attachGun)W.attachGun()}},e=>console.warn('acid gun',e))}
-function makeAcidGun(side){const g=new T.Group(),rv=new T.Group();rv.rotation.x=-50*Math.PI/180;if(side<0)rv.scale.x=-1;g.add(rv);const muz=new T.Object3D();rv.add(muz);
+function makeAcidGun(side){const g=new T.Group(),rv=new T.Group();if(side<0)rv.scale.x=-1;const gf=gunFit(side,'acid');g.add(gf);gf.add(rv);g.userData.fit=gf;const muz=new T.Object3D();rv.add(muz);
   g.attachGun=()=>{if(!ACIDGLTF||g.userData.has)return;g.userData.has=true;const m=staticCopy(ACIDGLTF);const box=new T.Box3().setFromObject(m);
     // longest axis is the barrel; the nozzle is the wide emitter end; handle hangs below
     const sz=box.getSize(new V3()),s=.55/Math.max(sz.x,sz.y,sz.z);const holder=new T.Group();holder.add(m);holder.rotation.y=-Math.PI/2;holder.scale.setScalar(s);
@@ -3410,16 +3414,16 @@ const _g2aw=new V3(),_g2ad=new V3(),_g2av=new V3();
 function arteryTick(dt){for(let i=ARTS.length-1;i>=0;i--){const a=ARTS[i];a.t-=dt;if(a.t<=0||!a.obj.parent){ARTS.splice(i,1);continue}
   a.ph+=dt*7.5;const fade=a.t/a.T,pu=Math.pow(Math.max(0,Math.sin(a.ph)),3)*fade;if(pu<.03)continue;
   a.obj.updateWorldMatrix(true,false);_g2aw.copy(a.lp).applyMatrix4(a.obj.matrixWorld);_g2ad.copy(a.ld).transformDirection(a.obj.matrixWorld);const fl=GF(_g2aw.x,_g2aw.z)+.01,gr=gravAt(_g2aw);
-  const n=Math.round((3+7*pu)*a.s*GQ());for(let k=0;k<n;k++){_g2av.copy(_g2ad).multiplyScalar((3.5+5*pu)*a.s).add(randV(.5));PB.spawn(_g2aw,_g2av,.5+rnd()*.5,bloodCol(),.006+rnd()*.008,fl,gr)}
+  const n=Math.round((2+4*pu)*a.s*GQ());for(let k=0;k<n;k++){_g2av.copy(_g2ad).multiplyScalar((3.5+5*pu)*a.s).add(randV(.5));PB.spawn(_g2aw,_g2av,.5+rnd()*.5,bloodCol(),.006+rnd()*.008,fl,gr)}
   if(rnd()<.5){_g2av.copy(_g2ad).multiplyScalar(1.2+rnd()*1.5).add(randV(.6));PB.spawn(_g2aw,_g2av,1+rnd()*.6,bloodCol(),.018+rnd()*.014,fl,gr)}
   a.sp-=dt;if(a.sp<=0&&pu>.4&&S.gore!==2){a.sp=.3;splatRay(_g2aw,_g2ad,.12+.2*pu)}}}
 
 // --- mist burst scaled by impact energy
 const _g2mv=new V3();
 function goreBurst(pt,dir,E,vel){if(!pt)return;const q=GQ(),oil=S.gore===2,fl=GF(pt.x,pt.z)+.01;
-  const n=Math.round((5+16*E)*q);for(let i=0;i<n;i++){_g2mv.copy(dir).multiplyScalar((.8+2.6*E)*(.4+rnd())).add(randV(1.4));if(vel)_g2mv.addScaledVector(vel,.6);
+  const n=Math.round((4+9*E)*q);for(let i=0;i<n;i++){_g2mv.copy(dir).multiplyScalar((.8+2.6*E)*(.4+rnd())).add(randV(1.4));if(vel)_g2mv.addScaledVector(vel,.6);
     PM.spawn(pt,_g2mv,.5+rnd()*.6,oil?new T.Color(.05,.05,.06):new T.Color(.3+rnd()*.12,.005,.015),.06+rnd()*.08,fl,1.2)}
-  if(E>.6){const m=Math.round(14*E*q);for(let i=0;i<m;i++){_g2mv.copy(dir).multiplyScalar(2+5*E*rnd()).add(randV(1));_g2mv.y+=.8;PB.spawn(pt,_g2mv,.8+rnd()*.7,bloodCol(),.012+rnd()*.02,fl,gravAt(pt))}}
+  if(E>.6){const m=Math.round(8*E*q);for(let i=0;i<m;i++){_g2mv.copy(dir).multiplyScalar(2+5*E*rnd()).add(randV(1));_g2mv.y+=.8;PB.spawn(pt,_g2mv,.8+rnd()*.7,bloodCol(),.012+rnd()*.02,fl,gravAt(pt))}}
   if(S.gore!==2){splatRay(pt,dir,.22+.25*Math.min(E,1.6));if(E>1.1)splatRay(pt,_g2mv.copy(dir).add(randV(.7)).normalize(),.18+.2*rnd())}}
 
 // --- lens splatter + red vignette, both parented to the head camera
@@ -3450,7 +3454,7 @@ foley=function(p,spd,o={}){const v=clamp(spd/7,.15,1.3);_pm=.85+rnd()*.3;
   sfx('tear',p,v*(o.sharp?.9:.55));sfx('gush',p,v*(o.sharp?1:.65));_pm*=o.bone?.8:1;sfx('bthud',p,Math.min(1.3,.35+v*v*.8));
   if(o.sharp&&spd>4)sfx('squelch',p,v*.6);if(o.bone||spd>6.5)sfx('snap',p,v);if(o.sever||o.lethal)sfx('crunch',p,v*1.1)};
 // harder stops on the blows that count (about 2-5 frames)
-impact=function(i,lethal,sever){if(lethal||sever){hitStop=Math.max(hitStop,lethal?.06:.04);haptic(i,1,lethal?45:28);setTimeout(()=>haptic(i,.75,lethal?60:32),lethal?75:45);setTimeout(()=>haptic(i,.35,40),lethal?160:110)}else haptic(i,.55,18)};
+impact=function(i,lethal,sever){if(lethal||sever){hitStop=Math.max(hitStop,lethal?.025:0);haptic(i,1,lethal?45:28);setTimeout(()=>haptic(i,.75,lethal?60:32),lethal?75:45);setTimeout(()=>haptic(i,.35,40),lethal?160:110)}else haptic(i,.55,18)};
 
 // --- hits on NPCs
 function goreOnHit(b,o){if(!b.alive)return;const pt=o.pt||b.pos.clone().setY(b.pos.y+.9),dir=(o.dir||Y).clone().normalize(),spd=o.spd||6;
@@ -3458,7 +3462,7 @@ function goreOnHit(b,o){if(!b.alive)return;const pt=o.pt||b.pos.clone().setY(b.p
   goreBurst(pt,dir,o.blunt?E*.55:E,b.vel);
   b.fl=Math.min(1,(b.fl||0)+.35+E*.4);b.flD=dir.clone();b.flY=(rnd()-.5)*1.2;b.gw=Math.min(1,(b.gw||0)+.12+.18*E);
   if(!o.blunt&&E>.85&&rnd()<.55)addArtery(b.root,pt,_g2mv.subVectors(pt,b.pos).setY(.25).normalize(),.6+.3*E,2.5+rnd()*2);
-  if(E>1.5)hitStop=Math.max(hitStop,.05);
+  
   const cd=camWorld().distanceTo(pt);if(cd<2.2&&(E>1||o.sev>=0||o.decap))screenTrauma(pt,.35+.2*Math.min(E,2),cd<1.4?Math.round(5+7*Math.min(E,2)):0)}
 {const h0=hitBot;hitBot=function(b,o){try{goreOnHit(b,o)}catch(e){}return h0(b,o)}}
 {const s0=severArm;severArm=function(b,s,dir,spd){const was=b.sev[s]||!b.alive;s0(b,s,dir,spd);if(was)return;
@@ -3470,7 +3474,7 @@ function goreOnHit(b,o){if(!b.alive)return;const pt=o.pt||b.pos.clone().setY(b.p
 {const k0=killBot;killBot=function(b,dir,spd){const was=b.alive;k0(b,dir,spd);if(!was)return;const d=(dir||Y).clone().setY(0);
   const tp=pieces.find(p=>p.bot===b);if(tp){tp.vel.addScaledVector(d,Math.min(spd||6,14)*.45).add(new V3(0,1.2,0));tp.ang.add(new V3().crossVectors(Y,d).multiplyScalar(Math.min(spd||6,14)*.5))}
   const pos=b.pos.clone();setTimeout(()=>{const p=tp?tp.pos:pos;poolDecal(p,.9+rnd()*.5,4.5)},900);
-  hitStop=Math.max(hitStop,.06)}}
+  }}
 // player-vs-player hits get the same mist and lens treatment
 {const p0=sendPvp;sendPvp=function(id,dmg,dir,pt,kind){try{const at=pt||NET.players.get(id)?.av?.body;if(at&&dir){const E=clamp(dmg/40,0,2);goreBurst(at.clone?at.clone():new V3(at.x,at.y,at.z),new V3(dir.x,dir.y,dir.z).normalize(),E);
   const cd=camWorld().distanceTo(at);if(cd<2.2&&E>.9)screenTrauma(at,.4,cd<1.4?8:0)}}catch(e){}return p0(id,dmg,dir,pt,kind)}}
@@ -3554,7 +3558,7 @@ renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();$
 window.addEventListener('pagehide',()=>{const cur=renderer.xr.getSession();if(cur)cur.end().catch(()=>{})});
 let xrOK=false,ready=false;const syncBtn=()=>{$('#vr').disabled=!(ready&&(xrOK||!!navigator.xr))};
 (async()=>{try{xrOK=!!(navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr'))}catch(e){}syncBtn();if(ready)$('#note').textContent=xrOK?'Ready. Put on your headset and press Load into game.':'No VR headset found. Open this page in the Meta Quest Browser to play.'})();
-window.GB={get hitBot(){return hitBot},get severArm(){return severArm},get decapF(){return decap},get killBotF(){return killBot},ARTS,LENS,DECP,lensSplat,screenTrauma,goreBurst,poolDecal,get vigA(){return vigA},dropMesh,rayWorld,Goob,acidHit,liquefy,acidState,DROPS,loadAcidGun,rvState,revolverAction,revolverTick,punchPulse,renderer,restartLoop:()=>renderer.setAnimationLoop(__loopFn),GF,nails,embedded,nailsTick,nailgunFire,ngState,ARM,armourHit,hurtPlayer,enterMech,makeCleaver,twoGrabCheck,clState,cleaverTick,cleaverMelee,fpArms_:()=>fpArms,GEO,Sset:S,melee,saberToggle,saberState,clashTick,meatTick,aiCount,aiFillTick,Box3:T.Box3,get fpArms(){return fpArms},webBot,webSplat,WEAPONS,showW,SPAWNS,firePulse,openMenu,get piloting(){return piloting},drawHUD,spawnMech,enterMech,exitMech,grabStart,ripCheck,get mech(){return mech},get pieces(){return pieces},DEF,DEFU,defFlush,buildMap,defStamp,stampHand,decal,get P(){return P},Bot,V3,FPArm,severArm,decap,killBot,hitBot,spawnGibs,explode,bleed,get water(){return water},enterGame,openMenu,closeMenu,startPlay,camera,rig,scene,bots,hands,menu,drawMenu,get mode(){return mode}};
+window.GB={GUNFIT,applyGunFit,AxesHelper:T.AxesHelper,get hitBot(){return hitBot},get severArm(){return severArm},get decapF(){return decap},get killBotF(){return killBot},ARTS,LENS,DECP,lensSplat,screenTrauma,goreBurst,poolDecal,get vigA(){return vigA},dropMesh,rayWorld,Goob,acidHit,liquefy,acidState,DROPS,loadAcidGun,rvState,revolverAction,revolverTick,punchPulse,renderer,restartLoop:()=>renderer.setAnimationLoop(__loopFn),GF,nails,embedded,nailsTick,nailgunFire,ngState,ARM,armourHit,hurtPlayer,enterMech,makeCleaver,twoGrabCheck,clState,cleaverTick,cleaverMelee,fpArms_:()=>fpArms,GEO,Sset:S,melee,saberToggle,saberState,clashTick,meatTick,aiCount,aiFillTick,Box3:T.Box3,get fpArms(){return fpArms},webBot,webSplat,WEAPONS,showW,SPAWNS,firePulse,openMenu,get piloting(){return piloting},drawHUD,spawnMech,enterMech,exitMech,grabStart,ripCheck,get mech(){return mech},get pieces(){return pieces},DEF,DEFU,defFlush,buildMap,defStamp,stampHand,decal,get P(){return P},Bot,V3,FPArm,severArm,decap,killBot,hitBot,spawnGibs,explode,bleed,get water(){return water},enterGame,openMenu,closeMenu,startPlay,camera,rig,scene,bots,hands,menu,drawMenu,get mode(){return mode}};
 (async()=>{try{await loadAll()}catch(e){console.error(e);ready=true;syncBtn();$('#note').textContent='Loaded with a problem: '+(e&&e.message||e)+'. You can still try Load into game.'}})();
 async function loadAll(){applyGore();await sculptAll(f=>{$('#prog').style.width=Math.round(f*100)+'%';$('#note').textContent=`Sculpting the Goobuses… ${Math.round(f*100)}%`});
   buildHands();try{loadAcidGun()}catch(e){console.warn(e)}hands[0].mesh.add(wrist);wrist.position.set(0,.05,.07);wrist.rotation.set(-Math.PI/2,0,0);hands.forEach(h=>h.mesh.position.set(0,-50,0));
