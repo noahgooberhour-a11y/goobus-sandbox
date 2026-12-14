@@ -2719,7 +2719,7 @@ function gripPoseFor(h){const tr=h.trig||0;
   if(h.twoOf)return[.7,.75,.8,.85,.6];
   if(h.gr&&h.gr.kind==='piece')return[.6,.65,.7,.75,.5];if(h.gr)return[.85,.9,.92,.95,.8];
   switch(h.w){case 11:case 12:return[.5+tr*.3,.86,.9,.95,.7];case 1:case 10:return[.85,.9,.92,.95,.75];case 2:return[.72,.78,.82,.86,.62];case 3:return[1,1,1,1,.9];case 7:return[.3+tr*.4,.86,.9,.95,.65]}
-  if(h.grip>.5)return[1,1,1,1,.9];return[.18+tr*.62,.22,.25,.28,.12+tr*.2]}
+  if(h.grip>.5)return tr>.5?[1,1,1,1,.9]:[.02,1,1,1,.85];if(menu.open)return[.02,1,1,1,.85];return[.18+tr*.62,.22,.25,.28,.12+tr*.2]}
 function handTick(dt){for(const h of hands){const arm=fpArms[h.i];if(!arm||!arm.ha)continue;const ha=arm.ha;
     if(!h.hand){h.hand=makeHandMesh(h.side,h.stainU);ha.g.add(h.hand.mesh)}
     ha.hi.visible=false;ha.lo.visible=false;ha.shell.visible=false;if(ha.cards)ha.cards.visible=false;h.hand.mesh.visible=h.w!==3;
