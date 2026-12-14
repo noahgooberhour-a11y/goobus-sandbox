@@ -3185,36 +3185,34 @@ class Avatar{constructor(id,fur,name){this.id=id;this.g=new Goob(fur);scene.add(
 /* =====================================================================
    IN-VR MENU
    ===================================================================== */
-const MC=document.createElement('canvas');MC.width=1024;MC.height=800;const mx=MC.getContext('2d');const mtex=new T.CanvasTexture(MC);mtex.colorSpace=T.SRGBColorSpace;mtex.anisotropy=ANISO;
-const panel=new T.Mesh(new T.PlaneGeometry(1.15,.9),new T.MeshBasicMaterial({map:mtex,transparent:true}));panel.visible=false;scene.add(panel);
+const MC=document.createElement('canvas');MC.width=1024;MC.height=1040;const mx=MC.getContext('2d');const mtex=new T.CanvasTexture(MC);mtex.colorSpace=T.SRGBColorSpace;mtex.anisotropy=ANISO;
+const panel=new T.Mesh(new T.PlaneGeometry(1.15,1.17),new T.MeshBasicMaterial({map:mtex,transparent:true}));panel.visible=false;scene.add(panel);
 const menu={open:false,page:'main',code:'',status:'Point a controller at a button and pull the trigger.',btns:[],hover:-1};
 const RR=(x,y,w,h,r)=>{mx.beginPath();mx.roundRect(x,y,w,h,r)};
 function TX_(t,x,y,sz=30,c='#fff3f6',al='left',wt=600){mx.fillStyle=c;mx.font=`${wt} ${sz}px Outfit,system-ui,sans-serif`;mx.textAlign=al;mx.textBaseline='alphabetic';mx.fillText(t,x,y)}
 function BT(x,y,w,h,label,fn,o={}){const i=menu.btns.length;menu.btns.push({x,y,w,h,fn:o.off?null:fn});const hv=i===menu.hover&&!o.off;
   mx.fillStyle=o.off?'rgba(255,255,255,.05)':o.on?'#ff7aa6':hv?'rgba(255,255,255,.3)':'rgba(255,255,255,.12)';RR(x,y,w,h,18);mx.fill();if(hv){mx.strokeStyle='#9fd8ff';mx.lineWidth=4;mx.stroke()}
   mx.fillStyle=o.on?'#2a0716':o.off?'rgba(255,243,246,.3)':'#fff3f6';mx.font=`600 ${o.sz||32}px Outfit,system-ui,sans-serif`;mx.textAlign='center';mx.textBaseline='middle';mx.fillText(label,x+w/2,y+h/2+2)}
-function drawMenu(){menu.btns=[];mx.clearRect(0,0,1024,800);mx.fillStyle='rgba(22,14,21,.94)';RR(0,0,1024,800,40);mx.fill();const solo=NET.mode==='solo',client=NET.mode==='client';
+function drawMenu(){menu.btns=[];mx.clearRect(0,0,1024,1040);mx.fillStyle='rgba(22,14,21,.94)';RR(0,0,1024,1040,40);mx.fill();const solo=NET.mode==='solo',client=NET.mode==='client';
   if(menu.page==='code'){TX_('Join with code',48,84,50,'#fff3f6','left',800);TX_('Type the 5-character code from the person who made the room.',48,128,26,'#cdb6c0','left',400);
     for(let i=0;i<5;i++){mx.fillStyle='rgba(255,255,255,.1)';RR(242+i*112,150,100,104,16);mx.fill();TX_(menu.code[i]||'',292+i*112,226,60,'#9fd8ff','center',800)}
     [...ALPH].forEach((ch,i)=>BT(48+(i%8)*116,276+(i/8|0)*92,104,82,ch,()=>{if(menu.code.length<5)menu.code+=ch;drawMenu()},{sz:38}));
     BT(48,660,290,86,'Delete',()=>{menu.code=menu.code.slice(0,-1);drawMenu()});BT(367,660,290,86,'Back',()=>{menu.page='main';drawMenu()});
     BT(686,660,290,86,'Join',()=>{menu.page='main';joinRoom(menu.code,false)},{off:menu.code.length<5,on:menu.code.length===5})}
-  else if(menu.page==='spawn'){TX_('Spawn',48,84,50,'#fff3f6','left',800);TX_('One Monke NPC at a time. It never fights back: grab, fling, punch, shoot or rip it.',48,126,24,'#cdb6c0','left',400);
-    SPAWNS.forEach(([n,fn,offF],i)=>BT(48+(i%4)*232,148+(i/4|0)*94,216,82,n,()=>{if(!inGame)startPlay();closeMenu();fn();sfx('pop',null,.5)},{sz:24,off:offF&&offF()}));
-    TX_('Equip',48,368,28,'#cdb6c0');WEAPONS.map((w,i)=>[w,i]).filter(([w])=>!w.dep).forEach(([w,i],j)=>BT(48+(j%5)*186,382+(j/5|0)*92,172,80,w.n.replace(' / meat-hook','').replace('Industrial ',''),hh=>{const h=hh||hands[1];if(h.held){scene.remove(h.held.mesh);grenades.splice(grenades.indexOf(h.held),1);h.held=null}h.hook=null;h.w=i;showW();drawMenu()},{sz:21,on:hands[0].w===i||hands[1].w===i}));
-    BT(48,660,450,86,'Main menu',()=>{menu.page='main';drawMenu()});BT(526,660,450,86,'Close',closeMenu)}
   else{TX_('Goobus Sandbox',48,82,52,'#fff3f6','left',800);TX_(roomLine(),976,80,28,'#9fd8ff','right');
-    if(solo){BT(48,116,452,96,inGame?'Resume solo':'Play solo',()=>{if(!inGame)startPlay();closeMenu()},{on:!inGame});BT(524,116,452,96,'Join public match',()=>joinPublic(1))}
-    else{BT(48,116,452,96,'Resume',closeMenu,{on:true});BT(524,116,452,96,'Leave room',()=>{goSolo();netStatus('You left the room. Playing solo.')})}
-    BT(48,226,452,96,'Create private room',()=>hostRoom(randCode(),false),{off:!solo});BT(524,226,452,96,'Join with code',()=>{menu.page='code';menu.code='';drawMenu()},{off:!solo});
-    if(!solo&&!NET.pub&&NET.code){mx.fillStyle='rgba(159,216,255,.12)';RR(48,226,928,96,18);mx.fill();TX_('Room code',80,284,30,'#cdb6c0');TX_(NET.code,944,292,64,'#9fd8ff','right',800)}
-    TX_('Map',48,372,28,'#cdb6c0');BT(48,384,452,82,'Cherry Blossom Lakeside',()=>setMap('cherry'),{on:S.map==='cherry',off:client,sz:30});BT(524,384,452,82,'Snowy Christmas Village',()=>setMap('snow'),{on:S.map==='snow',off:client,sz:30});
-    TX_('Gore',48,508,28,'#cdb6c0');GORE.forEach((g,i)=>BT(48+i*318,520,292,78,g,()=>{S.gore=i;applyGore();drawMenu()},{on:S.gore===i,sz:30}));
-    BT(348,652,150,78,'Music '+(S.music?'on':'off'),()=>{S.music=!S.music;if(musicBus)musicBus.gain.value=S.music?.28:0;drawMenu()},{on:S.music,sz:28});
-    BT(510,652,150,78,'Voice '+(NET.stream?'on':'off'),()=>toggleVoice().then(drawMenu),{on:!!NET.stream,sz:28});
-
-    BT(672,652,150,78,FURS[S.fur].n,()=>{S.fur=(S.fur+1)%FURS.length;fpArms.forEach(a=>a.setFur(S.fur));drawMenu()},{sz:24})}
-  TX_(menu.status,512,778,24,'#cdb6c0','center',400);mtex.needsUpdate=true}
+    if(solo){BT(48,110,452,80,inGame?'Resume solo':'Play solo',()=>{if(!inGame)startPlay();closeMenu()},{on:!inGame});BT(524,110,452,80,'Join public match',()=>joinPublic(1))}
+    else{BT(48,110,452,80,'Resume',closeMenu,{on:true});BT(524,110,452,80,'Leave room',()=>{goSolo();netStatus('You left the room. Playing solo.')})}
+    BT(48,202,452,80,'Create private room',()=>hostRoom(randCode(),false),{off:!solo});BT(524,202,452,80,'Join with code',()=>{menu.page='code';menu.code='';drawMenu()},{off:!solo});
+    if(!solo&&!NET.pub&&NET.code){mx.fillStyle='rgba(159,216,255,.12)';RR(48,202,928,80,18);mx.fill();TX_('Room code',80,254,30,'#cdb6c0');TX_(NET.code,944,262,58,'#9fd8ff','right',800)}
+    TX_('Map',48,320,26,'#cdb6c0');BT(48,330,452,70,'Cherry Blossom Lakeside',()=>setMap('cherry'),{on:S.map==='cherry',off:client,sz:28});BT(524,330,452,70,'Snowy Christmas Village',()=>setMap('snow'),{on:S.map==='snow',off:client,sz:28});
+    TX_('Gore',48,434,26,'#cdb6c0');GORE.forEach((g,i)=>BT(48+i*318,444,292,68,g,()=>{S.gore=i;applyGore();drawMenu()},{on:S.gore===i,sz:28}));
+    TX_('Spawn',48,548,26,'#cdb6c0');SPAWNS.forEach(([n,fn,offF],i)=>BT(48+i*228,558,212,72,n,()=>{if(!inGame)startPlay();closeMenu();fn();sfx('pop',null,.5)},{sz:24,off:offF&&offF()}));
+    BT(512,558,148,72,'Music '+(S.music?'on':'off'),()=>{S.music=!S.music;if(musicBus)musicBus.gain.value=S.music?.28:0;drawMenu()},{on:S.music,sz:24});
+    BT(670,558,148,72,'Voice '+(NET.stream?'on':'off'),()=>toggleVoice().then(drawMenu),{on:!!NET.stream,sz:24});
+    BT(828,558,148,72,FURS[S.fur].n,()=>{S.fur=(S.fur+1)%FURS.length;fpArms.forEach(a=>a.setFur(S.fur));drawMenu()},{sz:22});
+    TX_('Items',48,668,26,'#cdb6c0');WEAPONS.map((w,i)=>[w,i]).filter(([w])=>!w.dep).forEach(([w,i],j)=>BT(48+(j%5)*186,678+(j/5|0)*88,172,78,w.n.replace(' / meat-hook','').replace('Industrial ',''),hh=>{const h=hh||hands[1];if(h.held){scene.remove(h.held.mesh);grenades.splice(grenades.indexOf(h.held),1);h.held=null}h.hook=null;h.w=i;showW();drawMenu()},{sz:21,on:hands[0].w===i||hands[1].w===i}));
+    BT(48,866,928,78,'Close  (X button)',closeMenu)}
+  TX_(menu.status,512,1000,24,'#cdb6c0','center',400);mtex.needsUpdate=true}
 function openMenu(pg='main'){rig.updateMatrixWorld();const c=camWorld(),f=new V3(0,0,-1).applyQuaternion(camera.getWorldQuaternion(new T.Quaternion()));f.y=0;if(f.lengthSq()<1e-4)f.set(0,0,-1);f.normalize();
   panel.position.copy(c).addScaledVector(f,1.05);panel.position.y-=.12;panel.lookAt(c.x,panel.position.y,c.z);panel.visible=true;menu.open=true;menu.page=pg;drawMenu();for(const h of hands)if(h.ray3)h.laser.visible=true}
 function closeMenu(){panel.visible=false;menu.open=false;for(const h of hands){h.laser.visible=false;h.dot.visible=false}}
@@ -3223,7 +3221,7 @@ function startPlay(){inGame=true;if(NET.mode!=='client')resetBots();else clearBo
 const _ray=new T.Raycaster(),_ro=new V3(),_rd=new V3();
 function menuPointer(){let hv=-1;for(const h of hands){if(!h.ray3){continue}h.ray3.updateWorldMatrix(true,false);_ro.setFromMatrixPosition(h.ray3.matrixWorld);_rd.set(0,0,-1).transformDirection(h.ray3.matrixWorld);
     _ray.set(_ro,_rd);const hit=_ray.intersectObject(panel)[0];let len=2;h.hov=-1;
-    if(hit){len=hit.distance;h.dot.position.copy(hit.point);h.dot.visible=true;const u=hit.uv.x*1024,v=(1-hit.uv.y)*800;h.hov=menu.btns.findIndex(b=>b.fn&&u>=b.x&&u<=b.x+b.w&&v>=b.y&&v<=b.y+b.h);if(h.hov>=0)hv=h.hov}else h.dot.visible=false;
+    if(hit){len=hit.distance;h.dot.position.copy(hit.point);h.dot.visible=true;const u=hit.uv.x*1024,v=(1-hit.uv.y)*1040;h.hov=menu.btns.findIndex(b=>b.fn&&u>=b.x&&u<=b.x+b.w&&v>=b.y&&v<=b.y+b.h);if(h.hov>=0)hv=h.hov}else h.dot.visible=false;
     h.laser.scale.z=len;if(h.trig&&!h.ptrig&&h.hov>=0){sfx('click',null,.6);haptic(h.i,.4,25);menu.btns[h.hov].fn(h)}}
   if(hv!==menu.hover){menu.hover=hv;drawMenu()}}
 
@@ -3248,7 +3246,7 @@ function readInput(){for(const h of hands){h.locPrev.copy(h.locCur);h.ptrig=h.tr
   for(const h of hands){if(!h.grip3)continue;h.locCur.copy(h.grip3.position);h.qLoc.copy(h.grip3.quaternion);const gp=h.src?.gamepad;if(!gp)continue;
     h.trig=gp.buttons[0]?.value>.5?1:0;h.grip=gp.buttons[1]?.value>.6&&!menu.open?1:0;h.st=gp.buttons[3]?.pressed?1:0;if(h.st&&!h.pst&&piloting)exitMech();h.pst=h.st;h.a=gp.buttons[4]?.pressed?1:0;h.b=gp.buttons[5]?.pressed?1:0;
     if(h.i===0){const jx=gp.axes[2]||0,jy=gp.axes[3]||0,jl=Math.hypot(jx,jy);P.joy=jl>.15&&!menu.open;JOY.set(jx,jy).multiplyScalar(jl>.15?Math.min(1,(jl-.15)/.75)/jl:0)}if(h.i===1){const sx=gp.axes[2]||0;if(Math.abs(sx)>.7&&snapReady){snapReady=false;snapTurn(sx>0?-Math.PI/6:Math.PI/6)}if(Math.abs(sx)<.3)snapReady=true}}
-  for(const h of hands){if(h.a&&!h.pa){if(h.i===0){if(menu.open&&menu.page==='spawn')closeMenu();else openMenu('spawn')}else if(!menu.open)cycle(1)}if(h.b&&!h.pb){menu.open?closeMenu():openMenu()}}}
+  for(const h of hands){if(h.a&&!h.pa){if(h.i===0){menu.open?closeMenu():openMenu()}else if(!menu.open)cycle(1)}}}
 /* left-stick walking, works alongside arm-swing movement */
 const JOY=new T.Vector2(),_jq=new T.Quaternion(),_jf=new V3(),_jr=new V3(),_jd=new V3();
 function joyMove(dt,anyPrev){if(!P.joy||!inGame)return;camera.getWorldQuaternion(_jq);_jf.set(0,0,-1).applyQuaternion(_jq);_jf.y=0;if(_jf.lengthSq()<1e-4)return;_jf.normalize();_jr.set(-_jf.z,0,_jf.x);
