@@ -3096,7 +3096,7 @@ function releaseHands(){for(const h of hands){h.touch=false;if(h.last)h.last=nul
 function haptic(i,v,ms){try{hands[i].src?.gamepad?.hapticActuators?.[0]?.pulse(v,ms)}catch(e){}}
 function gravAt(p){for(const b of bubbles)if(b.pos.distanceToSquared(p)<b.r*b.r)return 1.4;return 9.81}
 const _cw=new V3();function camWorld(){return _cw.copy(camera.position).applyMatrix4(rig.matrixWorld).clone()}
-const BODY_DROP=.5;const FO=()=>Math.max(0,camera.position.y-(BODY_DROP+.45)*P.S);
+const BODY_DROP=.3;const FO=()=>Math.max(0,camera.position.y-(BODY_DROP+.45)*P.S);
 function playerBody(){return new V3(camera.position.x,0,camera.position.z).applyMatrix4(rig.matrixWorld).setY(camWorld().y-BODY_DROP*P.S)}
 
 /* =====================================================================
@@ -3932,7 +3932,13 @@ async function loadAll(){applyGore();await sculptAll(f=>{$('#prog').style.width=
   $('#note').textContent='Building the map…';await new Promise(r=>setTimeout(r,20));buildMap('cherry');drawWrist();
   $('#note').textContent='Preparing shaders…';await new Promise(r=>setTimeout(r,30));
   /* compile up front, synchronously: the async version can stall forever on some headsets and kept the button locked */
-  try{hands.forEach(h=>h.weps.forEach(w=>{if(w)w.visible=true}));const _dp=makePart({u:charU(0)},'upperL',2);_dp.setLOD(1);_dp.skin.clippingPlanes=[new T.Plane(new V3(0,1,0),99)];_dp.g.position.copy(camera.getWorldPosition(new V3())).add(new V3(0,0,-2));scene.add(_dp.g);renderer.compile(scene,camera);scene.remove(_dp.g)}catch(e){console.warn('precompile skipped',e)}finally{hands.forEach(h=>h.weps.forEach((w,i)=>{if(w)w.visible=i===h.w}))}
+  try{hands.forEach(h=>h.weps.forEach(w=>{if(w)w.visible=true}));const _dp=makePart({u:charU(0)},'upperL',2);_dp.setLOD(1);_dp.skin.clippingPlanes=[new T.Plane(new V3(0,1,0),99)];_dp.g.position.copy(camera.getWorldPosition(new V3())).add(new V3(0,0,-2));scene.add(_dp.g);
+    /* warm every shader a body, a ragdoll and its gore use, so the first death or spawn does not freeze the headset */
+    const _cp=camera.getWorldPosition(new V3()),_tmp=[];const _pb=new Bot({id:-98,pos:_cp.clone().add(new V3(0,-.5,-3))});_pb.g.lod(1);_pb.g.sa.forEach(x=>x.visible=true);_pb.g.capA.forEach(x=>x.visible=true);_pb.g.neck.visible=true;_pb.g.capH.visible=true;
+    for(const[g_,m_]of[[GIBG.organ,GIBM.liver],[GIBG.organ,GIBM.heart],[GIBG.gut,GIBM.gut],[GIBG.bone,XM.bone],[GIBG.chunk,XM.muscle],[GIBG.chunk,XM.fat]]){const x=new T.Mesh(g_,m_);x.position.copy(_cp).add(new V3(rnd()-.5,0,-2.5));x.scale.setScalar(.05);x.castShadow=true;scene.add(x);_tmp.push(x)}
+    if(typeof POOLMAT!=='undefined'){const x=new T.Mesh(new T.CircleGeometry(.5,8).rotateX(-Math.PI/2),POOLMAT);x.position.copy(_cp).add(new V3(0,-1,-2));scene.add(x);_tmp.push(x)}
+    renderer.compile(scene,camera);try{renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera)}catch(e){}
+    scene.remove(_dp.g);scene.remove(_pb.root);GOOBS.delete(_pb.g);for(const x of _tmp)scene.remove(x)}catch(e){console.warn('precompile skipped',e)}finally{hands.forEach(h=>h.weps.forEach((w,i)=>{if(w)w.visible=i===h.w}))}
   ready=true;syncBtn();
   $('#note').textContent=xrOK?'Ready. Put on your headset and press Load into game.':'No VR headset found. Open this page in the Meta Quest Browser to play.'}
 </script>
