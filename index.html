@@ -2803,12 +2803,9 @@ function revolverTick(h,dt){const W=h.weps[11];if(!W||!W.rv)return;const R=W.rv,
 function revolverAction(h,press,stPress){const W=h.weps[11],R=W.rv,s=rvState(h);
   if(stPress){s.openT=s.openT?0:1;sfx(s.openT?'clack':'clack',h.pos,s.openT?.6:.9);haptic(h.i,.5,30);return}
   if(!press)return;
-  if(s.openT){// loading: one live round into the next empty chamber, spin it round
-    let k=-1;for(let i=0;i<6;i++){const c=(s.act+i)%6;if(s.ch[c]==='E'){k=c;break}}
-    if(k<0){s.openT=0;sfx('clack',h.pos,.9);haptic(h.i,.6,30);return}
-    s.ch[k]='L';s.act=(k+1)%6;s.angT-=Math.PI/3;sfx('clack',h.pos,.35);sfx('tink',h.pos,.3);haptic(h.i,.3,15);return}
+  if(s.openT)return;
   if(s.open>.1)return;
-  const c=s.act;s.ch[c]='L';revolverFire(h,R,s);s.ch.fill('L')
+  const c=s.act;if(s.ch[c]==='L'){revolverFire(h,R,s);s.ch[c]='S'}else{sfx('click',h.pos,.8);haptic(h.i,.35,15);s.hamA=-.75}
   s.act=(s.act+1)%6;s.angT-=Math.PI/3}
 function revolverFire(h,R,s){R.rv.updateWorldMatrix(true,true);const o=R.muz.getWorldPosition(new V3()),dir=new V3(0,0,-1).applyQuaternion(R.rv.getWorldQuaternion(new T.Quaternion())).normalize();
   s.flv=Math.max(s.flv,0)+15+rnd()*3;s.kzv=Math.max(s.kzv,0)+2.2;s.flashT=.045;haptic(h.i,1,55);setTimeout(()=>haptic(h.i,.45,40),60);sfx('shot',o,1.2);P.combat=4;fxLight.position.copy(o);fxLight.color.set(0xffc070);fxI=Math.max(fxI,16);fxT=Math.max(fxT,.06);fxDur=.06;
@@ -2856,17 +2853,17 @@ function acidTick(dt){ACIDT.value=simT;
         if(rnd()<dt*s.d*2)PV.spawn(wp.clone().add(randV(s.r*.4)),new V3((rnd()-.5)*.15,.25+rnd()*.25,(rnd()-.5)*.15),1.2+rnd(),new T.Color(.62,.62,.6),.05+rnd()*.06,-1e3,-.15)}
       else u.uAcD.value[i]=0}}}
 /* droplets */
-const DROPS=[],DROPMAX=260;const dropMesh=new T.InstancedMesh(new T.SphereGeometry(.02,6,5),new T.MeshStandardMaterial({color:0xb9c24a,roughness:.08,metalness:0,transparent:true,opacity:.85}),DROPMAX);dropMesh.frustumCulled=false;dropMesh.count=0;scene.add(dropMesh);
+const DROPS=[],DROPMAX=300;const dropMesh=new T.InstancedMesh(new T.SphereGeometry(.026,6,5),new T.MeshStandardMaterial({color:0xb9c24a,roughness:.08,metalness:0,transparent:true,opacity:.85}),DROPMAX);dropMesh.frustumCulled=false;dropMesh.count=0;scene.add(dropMesh);
 const _adm=new T.Matrix4(),_adq=new T.Quaternion(),_ads=new V3();
 function dropsTick(dt){for(let i=DROPS.length-1;i>=0;i--){const d=DROPS[i];d.t+=dt;const p0=d.p.clone();d.v.y-=9.8*dt;d.p.addScaledVector(d.v,dt);const dir=d.v.clone().normalize(),seg=p0.distanceTo(d.p);let hit=null;
     for(const b of bots){if(!b.alive||b.pos.distanceTo(p0)>seg+2)continue;for(const p of b.parts){if(!p.a)continue;if(segSeg(p0,d.p,p.a,p.b,_c1,_c2)<p.r){hit={b,pt:_c1.clone()};break}}if(hit)break}
     if(!hit)for(const av of avatars()){if(av.body.distanceTo(p0)>seg+2)continue;for(const p of av.parts){if(segSeg(p0,d.p,p.a,p.b,_c1,_c2)<p.r){hit={av,pt:_c1.clone()};break}}if(hit)break}
-    if(hit){if(hit.b){acidHit(hit.b.g,hit.b.root,hit.pt,.09);if(NET.mode!=='client')hitBot(hit.b,{dmg:1.8,dir,pt:null,blunt:true,imp:new V3()})}else{acidHit(hit.av.g,hit.av.g.root,hit.pt,.09);if(rnd()<.35)sendPvp(hit.av.id,4,dir.clone().multiplyScalar(.1),hit.pt,'acid')}
+    if(hit){if(hit.b){acidHit(hit.b.g,hit.b.root,hit.pt,.12);if(NET.mode!=='client')hitBot(hit.b,{dmg:2.2,dir,pt:null,blunt:true,imp:dir.clone().multiplyScalar(.12)})}else{acidHit(hit.av.g,hit.av.g.root,hit.pt,.09);if(rnd()<.35)sendPvp(hit.av.id,4,dir.clone().multiplyScalar(.1),hit.pt,'acid')}
       for(let k=0;k<3;k++)PB.spawn(hit.pt,randV(1.2).addScaledVector(dir,-.8),.35,new T.Color(.6,.62,.22),.008,GF(hit.pt.x,hit.pt.z)+.01,9.8);if(rnd()<.4)PV.spawn(hit.pt,new V3(0,.35,0),1.2,new T.Color(.82,.82,.78),.07,-1e3,-.15);if(rnd()<.3)sfx('sizzle',hit.pt,.35);DROPS.splice(i,1);continue}
     const dw=rayWorld(p0,dir,seg+.02,.04);if(dw>=0){const wp=p0.clone().addScaledVector(dir,dw);if(rnd()<.45)decal(wp,dir.clone().negate().lerp(new V3(0,1,0),.3).normalize(),.07+rnd()*.08,new T.Color(.45,.48,.16));
       for(let k=0;k<3;k++)PB.spawn(wp,randV(1.4).addScaledVector(dir,-1.2),.35,new T.Color(.6,.62,.22),.007,GF(wp.x,wp.z)+.01,9.8);if(rnd()<.25)PV.spawn(wp,new V3(0,.4,0),1.2,new T.Color(.8,.8,.76),.1,-1e3,-.15);if(rnd()<.15)sfx('sizzle',wp,.25);breakCheckSeg(p0,wp,.02,4,dir);DROPS.splice(i,1);continue}
     if(d.t>2.5)DROPS.splice(i,1)}
-  dropMesh.count=Math.min(DROPMAX,DROPS.length);for(let i=0;i<dropMesh.count;i++){const d=DROPS[i];_adq.setFromUnitVectors(new V3(0,1,0),d.v.clone().normalize());_ads.set(1,1+Math.min(2.5,d.v.length()*.12),1);_adm.compose(d.p,_adq,_ads);dropMesh.setMatrixAt(i,_adm)}dropMesh.instanceMatrix.needsUpdate=true}
+  dropMesh.count=Math.min(DROPMAX,DROPS.length);for(let i=0;i<dropMesh.count;i++){const d=DROPS[i];_adq.setFromUnitVectors(new V3(0,1,0),d.v.clone().normalize());_ads.set(1,1+Math.min(7,d.v.length()*.3),1);_adm.compose(d.p,_adq,_ads);dropMesh.setMatrixAt(i,_adm)}dropMesh.instanceMatrix.needsUpdate=true}
 /* the gun */
 let ACIDGLTF=null,acidLoading=false;
 function loadAcidGun(){if(acidLoading)return;acidLoading=true;const bin=Uint8Array.from(atob(GBDATA(ACIDBLOB)),c=>c.charCodeAt(0)).buffer;
@@ -2879,25 +2876,26 @@ function makeAcidGun(side){const g=new T.Group(),rv=new T.Group();if(side<0)rv.s
     // put the grip (lower middle-rear of the gun) at the hand
     const c=b2.getCenter(new V3());holder.position.x-=c.x;holder.position.y-=b2.min.y+(b2.max.y-b2.min.y)*.35;holder.position.z-=c.z-(b2.max.z-b2.min.z)*.05;
     holder.updateMatrixWorld(true);const b3=new T.Box3().setFromObject(holder);rv.add(holder);muz.position.set(0,b3.min.y+(b3.max.y-b3.min.y)*.62,b3.min.z+.01);
-    m.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;if(o.material&&o.material.emissive&&o.material.emissiveIntensity>0)g.userData.glow=o.material}})};
+    m.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;if(o.material&&o.material.emissive&&o.material.emissiveIntensity>0)g.userData.glow=o.material}});
+    {let best=null;m.traverse(o=>{if(o.isMesh&&o.geometry.attributes.position.count===290)best=o});if(best){g.updateMatrixWorld(true);const c=new T.Box3().setFromObject(best).getCenter(new V3());rv.updateMatrixWorld(true);const cg=new T.Group();cg.position.copy(rv.worldToLocal(c));rv.add(cg);cg.updateMatrixWorld(true);cg.attach(best);g.userData.canG=cg;if(!ACAN_PROTO){ACAN_PROTO=cg.clone();ACAN_PROTO.position.set(0,0,0);ACAN_PROTO.rotation.set(0,0,0);ACAN_PROTO.scale.set(1,1,1)}}}};
   g.userData.muz=muz;g.userData.rv=rv;g.attachGun();return g}
 /* bake the skinned gun into plain meshes in its rest pose (no skeleton needed for a held prop) */
 function staticCopy(src){src.updateMatrixWorld(true);const out=new T.Group();src.traverse(o=>{if(!o.isMesh)return;const g=o.geometry.clone();for(const k of['skinIndex','skinWeight','uv1','uv2','tangent'])g.deleteAttribute(k);
     const mm=Array.isArray(o.material)?o.material.map(x=>x.clone()):o.material.clone();const m=new T.Mesh(g,mm);(o.isSkinnedMesh?o.bindMatrix:o.matrixWorld).decompose(m.position,m.quaternion,m.scale);if(!o.isSkinnedMesh)o.matrixWorld.decompose(m.position,m.quaternion,m.scale);out.add(m)});return out}
 function cloneSkinned(src){const map=new Map(),out=src.clone(true);const srcB=[],dstB=[];src.traverse(o=>srcB.push(o));out.traverse(o=>dstB.push(o));srcB.forEach((o,i)=>map.set(o,dstB[i]));
   out.traverse(o=>{if(o.isSkinnedMesh){const s=[...map.entries()].find(([a,b])=>b===o)[0];o.bind(new T.Skeleton(s.skeleton.bones.map(b=>map.get(b)),s.skeleton.boneInverses),s.bindMatrix)}});return out}
-function acidState(h){return h.acs||(h.acs={press:1,rate:0,kick:0,hiss:null})}
+function acidState(h){return h.acs||(h.acs={press:1,rate:0,kick:0,hiss:null,can:{amt:1},lockT:0})}
 function acidGunTick(h,dt){const W=h.weps[12];if(!W)return;const S=acidState(h),firing=h.w===12&&h.trig>.5&&!menu.open&&!P.lost[h.i];
   if(!ACIDGLTF&&h.w===12)loadAcidGun();
-  if(firing&&S.press>0){S.press=Math.max(0,S.press-dt*.11);S.rate+=dt*30;const muz=W.userData.muz;muz.updateWorldMatrix(true,false);const o=muz.getWorldPosition(new V3()),fwd=new V3(0,0,-1).applyQuaternion(W.userData.rv.getWorldQuaternion(new T.Quaternion()));
-    while(S.rate>=1){S.rate--;if(DROPS.length<DROPMAX)DROPS.push({p:o.clone().add(randV(.006)),v:fwd.clone().multiplyScalar(17+rnd()*3).add(randV(.9)).add(h.vel.clone().multiplyScalar(.5)),t:0})}
+  if(firing&&S.press>0&&S.can&&S.can.amt>0){S.press=Math.max(0,S.press-dt*.11);S.can.amt=Math.max(0,S.can.amt-dt*.075);S.rate+=dt*90;const muz=W.userData.muz;muz.updateWorldMatrix(true,false);const o=muz.getWorldPosition(new V3()),fwd=new V3(0,0,-1).applyQuaternion(W.userData.rv.getWorldQuaternion(new T.Quaternion()));
+    while(S.rate>=1){S.rate--;if(DROPS.length<DROPMAX)DROPS.push({p:o.clone(),v:fwd.clone().multiplyScalar(23).add(randV(.12)).add(h.vel.clone().multiplyScalar(.5)),t:0})}
     S.kick=Math.min(1,S.kick+dt*6);if(rnd()<dt*25)haptic(h.i,.22+rnd()*.15,12)}
   else{S.rate=0;S.kick=Math.max(0,S.kick-dt*5);if(!firing)S.press=Math.min(1,S.press+dt*.2)}
-  if(firing&&S.press<=0&&rnd()<dt*6)sfx('click',h.pos,.4);
+  if(firing&&(S.press<=0||!S.can||S.can.amt<=0)&&rnd()<dt*6)sfx('click',h.pos,.4);
   const rv=W.userData.rv;rv.position.z=S.kick*.012*(1+Math.sin(simT*60)*.3);if(W.userData.glow)W.userData.glow.emissiveIntensity=3*(.6+.4*S.press)*(1+S.kick*.8);
   // pressurised hiss while spraying
   if(AC){if(!S.hiss){const src=AC.createBufferSource();src.buffer=noiseBuf;src.loop=true;const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=3200;f.Q.value=.6;const g=AC.createGain();g.gain.value=0;const p=AC.createPanner();p.refDistance=1;src.connect(f).connect(g).connect(p).connect(master);src.start();S.hiss={g,f,p}}
-    const on=firing&&S.press>0;S.hiss.g.gain.setTargetAtTime(on?.22:0,AC.currentTime,.03);S.hiss.f.frequency.setTargetAtTime(2400+S.press*1800+rnd()*300,AC.currentTime,.02);S.hiss.p.positionX.value=h.pos.x;S.hiss.p.positionY.value=h.pos.y;S.hiss.p.positionZ.value=h.pos.z}}
+    const on=firing&&S.press>0&&!!S.can&&S.can.amt>0;S.hiss.g.gain.setTargetAtTime(on?.22:0,AC.currentTime,.03);S.hiss.f.frequency.setTargetAtTime(2400+S.press*1800+rnd()*300,AC.currentTime,.02);S.hiss.p.positionX.value=h.pos.x;S.hiss.p.positionY.value=h.pos.y;S.hiss.p.positionZ.value=h.pos.z}}
 /* final collapse: the body melts into a steaming pool with bones */
 const POOLMAT=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uT:ACIDT},vertexShader:`varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`uniform float uT;varying vec2 vU;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -3059,9 +3057,9 @@ const WEAPONS=[
   {n:'Bare hand',melee:1,len:.1,rad:.08,mass:.6,dmg:3,minV:2.2,sev:99,sharp:0},
   {n:'Plasma blade',melee:1,act:'saber',len:.9,rad:.03,mass:1.2,dmg:7,minV:1,sev:3.8,sharp:1},
   {n:'Rusted cleaver',melee:1,len:.5,rad:.065,mass:3.2,dmg:11,minV:1.6,sev:4.2,sharp:1},
-  {n:'Pulse gauntlet',act:'pulse',melee:1,len:.14,rad:.09,mass:2.2,dmg:6,minV:1.8,sev:99,sharp:0},{n:'Grapple hook',act:'grapple'},{n:'Frag grenade',act:'throw',kind:0,dep:1},{n:'Gravity grenade',act:'throw',kind:1,dep:1},
+  {n:'Pulse gauntlet',act:'pulse',melee:1,len:.14,rad:.09,mass:2.2,dmg:6,minV:1.8,sev:99,sharp:0},{n:'Grapple hook',act:'grapple',dep:true},{n:'Frag grenade',act:'throw',kind:0,dep:1},{n:'Gravity grenade',act:'throw',kind:1,dep:1},
   {n:'Industrial nailgun',act:'nail'},{n:'Bounce pad',act:'pad',dep:1},{n:'Web shooter',act:'web'},{n:'Meat hook',act:'meat'},{n:'Revolver',act:'revolver'},{n:'Acid blaster',act:'acid'}];
-const hands=[0,1].map(i=>({i,side:i?1:-1,w:i?1:4,pos:new V3(),anchor:new V3(),n:new V3(0,1,0),lastN:new V3(0,1,0),touch:false,quat:new T.Quaternion(),
+const hands=[0,1].map(i=>({i,side:i?1:-1,w:i?1:0,pos:new V3(),anchor:new V3(),n:new V3(0,1,0),lastN:new V3(0,1,0),touch:false,quat:new T.Quaternion(),
   locPrev:new V3(),locCur:new V3(),qLoc:new T.Quaternion(),vh:[],vel:new V3(),prevTip:new V3(),th:[],tipVel:new V3(),trig:0,ptrig:0,grip:0,a:0,pa:0,b:0,pb:0,src:null,
   hook:null,ropeLen:0,cool:0,blood:0,held:null,grip3:null,ray3:null,weps:[],slapT:0}));
 function buildWeapons(side,parent){const U={uStain:{value:0},uDry:{value:0}},W=[],steel=new T.MeshStandardMaterial({color:0xc8ccd2,metalness:1,roughness:.28}),dark=new T.MeshStandardMaterial({color:0x22252b,metalness:.8,roughness:.4}),bc=side>0?0x45e8ff:0xff4fa3;
@@ -3531,7 +3529,7 @@ function goreOnHit(b,o){if(!b.alive)return;const pt=o.pt||b.pos.clone().setY(b.p
     if(this.dripT<=0){this.dripT=.45;const g=GF(this.pos.x,this.pos.z);if(this.pos.y-g<1.3){if(this.crawl>.5&&sp>.3)smear(this.pos,this.vel,.16,.3);else decal(new V3(this.pos.x+(rnd()-.5)*.3,g+.004,this.pos.z+(rnd()-.5)*.3),new V3(0,1,0),.04+rnd()*.07,bloodCol())}}}}}
 
 let dripAmb=0,dragT=0;
-function goreTick(dt){achTick(dt);clipTick();weaponDrip(dt);PM.mat.uniforms.uScale.value=PB.mat.uniforms.uScale.value;PM.mat.uniforms.uTime.value=simT;PM.update();vigA=Math.max(0,vigA-dt*1.6);vigMat.uniforms.uA.value=vigA;vigM.visible=vigA>.004;lensTick(dt);if(hitStop>0)return;arteryTick(dt);
+function goreTick(dt){ammoTick(dt);achTick(dt);clipTick();weaponDrip(dt);PM.mat.uniforms.uScale.value=PB.mat.uniforms.uScale.value;PM.mat.uniforms.uTime.value=simT;PM.update();vigA=Math.max(0,vigA-dt*1.6);vigMat.uniforms.uA.value=vigA;vigM.visible=vigA>.004;lensTick(dt);if(hitStop>0)return;arteryTick(dt);
   // dragging a body or limb leaves a smear
   dragT-=dt;if(dragT<=0&&S.gore!==2){dragT=.12;for(const p of pieces){if(p.gib||p.prop||!(p.bleed>0||p.bot))continue;const sp=Math.hypot(p.vel.x,p.vel.z);
     if(sp>.6&&p.pos.y-GF(p.pos.x,p.pos.z)<p.r+.18&&(p.held||p.bot||sp>1.5))smear(p.pos,p.vel,p.bot?.3:.12,Math.min(.6,.15+sp*.08))}
@@ -3619,7 +3617,8 @@ const ACH=[
  ['monke','Monke Mode','Launch faster than 5 m/s with your arms'],
  ['flyer','Frequent Flyer','Stay in the air for 3 seconds'],
  ['splash','Splash Zone','Fall into the lake'],
- ['grapple','Grappler','Hook onto something with the grapple'],
+ ['reload','Six Shooter','Reload the revolver from your hip'],
+ ['acid_swap','Fresh Canister','Twist the canister off the acid gun'],
  ['spider','Spider-Monke','Swing from a web'],
  ['point','Point Taken','Point with one finger'],
  ['snow','Snow Day','Visit the Snowy Christmas Village'],
@@ -3830,6 +3829,45 @@ function causticify(m){const ob=m.onBeforeCompile,ck=m.customProgramCacheKey;m.c
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vCaW;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvCaW=(modelMatrix*vec4(transformed,1.)).xyz;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vCaW;uniform float uCT,uWaterY;\nfloat cau(vec2 p){float c=0.;vec2 q=p;for(int i=0;i<3;i++){q+=vec2(sin(q.y*1.7+uCT*.9+float(i)),cos(q.x*1.6-uCT*.8+float(i)*1.3));c+=1./(1.+8.*abs(sin(q.x)*sin(q.y)));}return c/3.;}')
       .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nif(vCaW.y<uWaterY){float dep=uWaterY-vCaW.y;float cc=pow(cau(vCaW.xz*1.3),2.2);totalEmissiveRadiance+=vec3(.55,.95,1.)*cc*.55*smoothstep(0.,.25,dep)*exp(-dep*.6);diffuseColor.rgb*=vec3(.82,1.,1.02);}')}}
+/* =====================================================================
+   AMMO ON THE RIGHT HIP: revolver rounds (load the open cylinder one at a time)
+   and acid canisters (twist the old one off with the free hand, slot a new one in)
+   ===================================================================== */
+let ACAN_PROTO=null;
+const hip=new T.Group();hip.visible=false;scene.add(hip);
+{const leather=new T.MeshStandardMaterial({color:0x5a3a22,roughness:.7});const belt=new T.Mesh(new T.BoxGeometry(.09,.1,.05),leather);belt.position.set(0,0,.06);hip.add(belt);
+  const lid=new T.Mesh(new T.BoxGeometry(.092,.012,.052),new T.MeshStandardMaterial({color:0x3e2814,roughness:.6}));lid.position.set(0,.056,.06);hip.add(lid);
+  for(let i=0;i<4;i++){const c=cartridge();setRound(c,'L');c.rotation.x=-Math.PI/2;c.position.set(-.03+i*.02,.075,.06);hip.add(c)}
+  const clip=new T.Mesh(new T.TorusGeometry(.06,.008,6,20),new T.MeshStandardMaterial({color:0x2a2d33,metalness:.8,roughness:.3}));clip.rotation.y=Math.PI/2;clip.position.set(0,-.01,-.08);hip.add(clip);hip.userData.clip=clip}
+const HIP_POUCH=new V3(0,.03,.06),HIP_CAN=new V3(0,-.01,-.08);
+const _hf=new V3(),_hr=new V3(),_hq=new T.Quaternion(),_hw=new V3();
+function hipTick(){const show=inGame&&mode==='xr'&&P.alive;hip.visible=show;if(!show)return;camera.getWorldQuaternion(_hq);_hf.set(0,0,-1).applyQuaternion(_hq);_hf.y=0;if(_hf.lengthSq()<1e-4)_hf.set(0,0,-1);_hf.normalize();_hr.set(-_hf.z,0,_hf.x);
+  hip.position.copy(camWorld()).add(new V3(0,-.68*P.S,0)).addScaledVector(_hr,.2*P.S).addScaledVector(_hf,.0);hip.rotation.set(0,Math.atan2(-_hf.x,-_hf.z),0);hip.scale.setScalar(P.S);hip.updateMatrixWorld(true);
+  if(ACAN_PROTO&&!hip.userData.can){const c=ACAN_PROTO.clone();c.position.copy(HIP_CAN);hip.add(c);hip.userData.can=c}}
+const hipPt=l=>hip.localToWorld(l.clone());
+function carryMesh(kind,amt){if(kind==='round'){const c=cartridge();setRound(c,'L');scene.add(c);return c}const c=ACAN_PROTO.clone();scene.add(c);if(amt<=0)c.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.color.multiplyScalar(.55)}});return c}
+function dropCarry(h){const C=h.carry;if(!C)return;h.carry=null;if(C.kind==='round'){scene.remove(C.mesh);ejectCasing(C.mesh.position.clone(),h.vel.clone().multiplyScalar(.8));return}
+  const g=new T.Group();g.position.copy(C.mesh.position);g.quaternion.copy(C.mesh.quaternion);scene.remove(C.mesh);C.mesh.position.set(0,0,0);C.mesh.quaternion.identity();g.add(C.mesh);scene.add(g);
+  pieces.push({obj:g,pos:g.position,vel:h.vel.clone().multiplyScalar(1.1),ang:randV(4),r:.07,mass:1.5,bleed:0,life:30,stump:new V3(),link:null})}
+function ammoTick(dt){hipTick();if(mode!=='xr'||!inGame)return;
+  for(const h of hands){const o=hands[1-h.i],gp=h.grip>.5,edge=gp&&!h.ammoG;h.ammoG=gp;
+    const C=h.carry;if(C){C.mesh.position.copy(h.pos);C.mesh.quaternion.copy(h.quat);if(C.kind==='round')C.mesh.quaternion.multiply(new T.Quaternion().setFromAxisAngle(new V3(1,0,0),-Math.PI/2));
+      // a round near the open cylinder of the other hand's revolver goes into the next empty chamber
+      if(C.kind==='round'&&o.w===11){const s=rvState(o),R=o.weps[11].rv;if(s.open>.8){const cp=R.cyl.getWorldPosition(_hw);if(cp.distanceTo(h.pos)<.1){let k=-1;for(let i=0;i<6;i++){const c=(s.act+i)%6;if(s.ch[c]==='E'){k=c;break}}
+        if(k>=0){unlock('reload');s.ch[k]='L';s.act=(k+1)%6;s.angT-=Math.PI/3;scene.remove(C.mesh);h.carry=null;sfx('clack',cp,.4);sfx('tink',cp,.3);haptic(h.i,.4,20);haptic(o.i,.4,20);continue}}}}
+      // a canister near the empty socket of the acid gun screws in
+      if(C.kind==='can'&&o.w===12){const S=acidState(o),cg=o.weps[12].userData.canG;if(cg&&!S.can&&cg.getWorldPosition(_hw).distanceTo(h.pos)<.13){S.can={amt:C.amt};S.lockT=.35;cg.visible=true;scene.remove(C.mesh);h.carry=null;sfx('clack',_hw,.6);sfx('hiss',_hw,.25);haptic(h.i,.5,30);haptic(o.i,.5,30);continue}}
+      if(!gp)dropCarry(h);continue}
+    // twisting the canister off the acid gun
+    if(h.twist){const T_=h.twist,S=acidState(o),cg=o.weps[12].userData.canG;if(!gp||o.w!==12||!S.can||!cg){if(cg)cg.rotation.x=0;h.twist=null;continue}
+      cg.updateWorldMatrix(true,false);const ax=new V3(1,0,0).transformDirection(cg.parent.matrixWorld);const rq=h.quat.clone().multiply(T_.q0.clone().invert());const tw=2*Math.atan2(new V3(rq.x,rq.y,rq.z).dot(ax),rq.w);
+      const a=clamp(Math.abs(tw),0,1.6);cg.rotation.x=a;if(rnd()<dt*8)sfx('click',h.pos,.15);if(a>1.3){const wp=cg.getWorldPosition(new V3());cg.visible=false;cg.rotation.x=0;h.twist=null;
+        h.carry={kind:'can',amt:S.can.amt,mesh:carryMesh('can',S.can.amt)};S.can=null;sfx('hiss',wp,1);sfx('pneu',wp,.5);for(let k=0;k<10;k++)PV.spawn(wp,randV(.6).add(new V3(0,.3,0)),1.2,new T.Color(.8,.82,.76),.06+rnd()*.05,-1e3,-.1);haptic(h.i,.8,80);haptic(o.i,.6,60);unlock('acid_swap')}continue}
+    if(!edge||h.gr||h.w===11||h.w===12)continue;
+    if(o.w===12){const S=acidState(o),cg=o.weps[12].userData.canG;if(cg&&S.can&&cg.getWorldPosition(_hw).distanceTo(h.pos)<.13){h.twist={q0:h.quat.clone()};sfx('clack',_hw,.3);continue}}
+    if(hip.visible){if(hipPt(HIP_POUCH).distanceTo(h.pos)<.13){h.carry={kind:'round',mesh:carryMesh('round')};sfx('tink',h.pos,.3);haptic(h.i,.3,15);continue}
+      if(ACAN_PROTO&&hipPt(HIP_CAN).distanceTo(h.pos)<.14){h.carry={kind:'can',amt:1,mesh:carryMesh('can',1)};sfx('clack',h.pos,.35);haptic(h.i,.4,20);continue}}}
+  for(const h of hands){const W=h.weps[12],S=acidState(h);if(!W||!W.userData.canG)continue;const cg=W.userData.canG;cg.visible=!!S.can;if(S.lockT>0){S.lockT-=dt;cg.rotation.x=Math.max(0,S.lockT/.35)*1.4}}}
 
 function gameFrame(){const dt=Math.min(clock.getDelta(),.05);if(!MAP)return;aeroTick(dt);
   if(mode==='lobby'){simT+=dt;lobbyA+=dt*.05;const f=MAP.focus;rig.rotation.y=lobbyA;rig.position.set(f.x+Math.sin(lobbyA)*MAP.orbit,0,f.z+Math.cos(lobbyA)*MAP.orbit);rig.position.y=Math.max(GF(rig.position.x,rig.position.z),WATER)+2.6;camera.rotation.set(-.14,0,0);rig.updateMatrixWorld();
