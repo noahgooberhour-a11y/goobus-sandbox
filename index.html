@@ -2378,12 +2378,15 @@ const AURAMAT=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T
     vec3 c=mix(vec3(1.,.42,.06),vec3(1.,.12,.04),uHeat);gl_FragColor=vec4(c*(.12+f*1.1)*fl*uI,1.);}`});
 const SCORCH=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');const r=g.createRadialGradient(64,64,4,64,64,62);r.addColorStop(0,'rgba(255,190,90,1)');r.addColorStop(.25,'rgba(255,90,20,.9)');r.addColorStop(.6,'rgba(40,12,6,.7)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,128,128);return new T.CanvasTexture(c)})();
 const GLOWTEX=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,240,200,1)');r.addColorStop(.3,'rgba(255,150,40,.7)');r.addColorStop(1,'rgba(255,80,0,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return new T.CanvasTexture(c)})();
-function makePlasmaSword(side){const g=new T.Group(),hilt=mk(swordGeo('h'),SWMAT.hilt);hilt.castShadow=true;g.add(hilt);
-  const bladeG=new T.Group();bladeG.position.z=SW_GUARD;g.add(bladeG);const bl=mk(swordGeo('b'),SWMAT.blade);bl.position.z=-SW_GUARD;bladeG.add(bl);
+function makePlasmaSword(side){const g=new T.Group(),hilt=mk(swordGeo('h'),SWMAT.hilt);hilt.castShadow=true;g.add(hilt);const SP=splitBlade();const top=mk(SP.top,SWMAT.hilt);g.add(top);
+  const bladeG=new T.Group();bladeG.position.z=SW_GUARD;g.add(bladeG);const bl=mk(SP.blade,SWMAT.blade);bl.position.z=-SW_GUARD;bladeG.add(bl);
   const aura=new T.Mesh(new T.CylinderGeometry(.028,.05,SW_LEN,10,8,true).rotateX(-Math.PI/2).translate(0,SWY*.2,-SW_LEN/2),AURAMAT);aura.renderOrder=5;bladeG.add(aura);
   const heatBar=new T.Mesh(new T.TorusGeometry(.03,.006,6,20),new T.MeshBasicMaterial({color:0xff7a20}));heatBar.position.set(0,SWY,.04);g.add(heatBar);
   bladeG.scale.set(1,1,.001);bladeG.visible=false;return{g,bladeG,aura,heatBar}}
 const SWL=new V3(),SWT=new V3();
+let SWSPLIT=null;function splitBlade(){if(SWSPLIT)return SWSPLIT;const g=swordGeo('b'),P=g.attributes.position,I=g.index.array,A=[],B=[];
+  for(let i=0;i<I.length;i+=3){const z=(P.getZ(I[i])+P.getZ(I[i+1])+P.getZ(I[i+2]))/3;(z<-.235?A:B).push(I[i],I[i+1],I[i+2])}
+  const mkG=ix=>{const q=new T.BufferGeometry();for(const k in g.attributes)q.setAttribute(k,g.attributes[k]);q.setIndex(ix);q.computeBoundingSphere();return q};return SWSPLIT={blade:mkG(A),top:mkG(B)}}
 function swordSeg(gw,ign,a,b){gw.updateWorldMatrix(true,false);a.set(0,SWY,SW_GUARD).applyMatrix4(gw.matrixWorld);b.set(0,SWY,SW_GUARD-SW_LEN*ign).applyMatrix4(gw.matrixWorld);return a}
 function setIgn(S,v){S.bladeG.visible=v>.01;S.bladeG.scale.set(1,1,Math.max(.001,v));S.bladeG.children[0].material.emissiveIntensity=1.9*v}
 /* per-hand saber state */
@@ -3493,7 +3496,7 @@ function goreOnHit(b,o){if(!b.alive)return;const pt=o.pt||b.pos.clone().setY(b.p
     if(this.dripT<=0){this.dripT=.45;const g=GF(this.pos.x,this.pos.z);if(this.pos.y-g<1.3){if(this.crawl>.5&&sp>.3)smear(this.pos,this.vel,.16,.3);else decal(new V3(this.pos.x+(rnd()-.5)*.3,g+.004,this.pos.z+(rnd()-.5)*.3),new V3(0,1,0),.04+rnd()*.07,bloodCol())}}}}}
 
 let dripAmb=0,dragT=0;
-function goreTick(dt){PM.mat.uniforms.uScale.value=PB.mat.uniforms.uScale.value;PM.mat.uniforms.uTime.value=simT;PM.update();vigA=Math.max(0,vigA-dt*1.6);vigMat.uniforms.uA.value=vigA;vigM.visible=vigA>.004;lensTick(dt);if(hitStop>0)return;arteryTick(dt);
+function goreTick(dt){clipTick();weaponDrip(dt);PM.mat.uniforms.uScale.value=PB.mat.uniforms.uScale.value;PM.mat.uniforms.uTime.value=simT;PM.update();vigA=Math.max(0,vigA-dt*1.6);vigMat.uniforms.uA.value=vigA;vigM.visible=vigA>.004;lensTick(dt);if(hitStop>0)return;arteryTick(dt);
   // dragging a body or limb leaves a smear
   dragT-=dt;if(dragT<=0&&S.gore!==2){dragT=.12;for(const p of pieces){if(p.gib||p.prop||!(p.bleed>0||p.bot))continue;const sp=Math.hypot(p.vel.x,p.vel.z);
     if(sp>.6&&p.pos.y-GF(p.pos.x,p.pos.z)<p.r+.18&&(p.held||p.bot||sp>1.5))smear(p.pos,p.vel,p.bot?.3:.12,Math.min(.6,.15+sp*.08))}
@@ -3501,6 +3504,59 @@ function goreTick(dt){PM.mat.uniforms.uScale.value=PB.mat.uniforms.uScale.value;
   // ambient dripping, louder with more fresh blood nearby
   dripAmb-=dt;if(dripAmb<=0&&AC){dripAmb=.25;const c=camWorld();let n=0,pick=null;for(const d of DECP){if(!d||!d.w||simT-d.t>45)continue;if(Math.abs(d.x-c.x)<5&&Math.abs(d.z-c.z)<5){n++;if(rnd()<.2||!pick)pick=d}}
     if(n&&pick&&rnd()<Math.min(.9,n*.04)){_pm=.8+rnd()*.6;sfx('drip',new V3(pick.x,pick.y+.05,pick.z),Math.min(.35,.08+n*.006))}}}
+/* =====================================================================
+   CLEAN CUTS: a sharp sever slices the limb exactly where the blade crossed it.
+   The arm stays on the body up to the cut, the flying piece starts at the cut,
+   both are clipped by the same plane and capped with a flat cross-section.
+   ===================================================================== */
+renderer.localClippingEnabled=true;
+const CLIPS=[];let lastCut=null;
+function clipPart(p,obj,localPlane){const pl=new T.Plane();for(const m of[p.skin,p.shell.material])m.clippingPlanes=[pl];CLIPS.push({obj,lp:localPlane,pl,p})}
+function clipTick(){for(let i=CLIPS.length-1;i>=0;i--){const c=CLIPS[i];if(!c.obj.parent){CLIPS.splice(i,1);continue}c.obj.updateWorldMatrix(true,false);c.pl.copy(c.lp).applyMatrix4(c.obj.matrixWorld)}}
+const _cA=new V3(),_cB=new V3(),_cC=new V3(),_cN=new V3(),_cQ=new T.Quaternion(),_cS=new V3();
+function cleanSever(b,s,pt,dir,spd){const g=b.g,sh=g.sh[s],el=g.el[s],wr=g.wr[s];b.root.updateMatrixWorld(true);
+  const S0=sh.getWorldPosition(new V3()),E0=el.getWorldPosition(new V3()),W0=wr.localToWorld(new V3(0,-.1,0));
+  // closest point on shoulder-elbow-wrist; the cut is square to the limb there
+  const cl=(a,c)=>{const ab=_cA.subVectors(c,a),t=clamp(_cB.subVectors(pt,a).dot(ab)/ab.lengthSq(),.08,.95);return{t,p:a.clone().addScaledVector(ab,t),n:ab.clone().normalize()}};
+  const u=cl(S0,E0),f=cl(E0,W0);const inUpper=u.p.distanceTo(pt)<=f.p.distanceTo(pt);const C=inUpper?u:f;const cp=C.p,n=C.n;
+  b.sev[s]=1;b.bleedT=5;g.sa[s].visible=false;g.capA[s].visible=false;
+  // the part of the arm still on the body: keep everything on the shoulder side of the plane
+  const armParts=g.parts.filter(p=>{let o=p.g;while(o){if(o===sh)return true;o=o.parent}return false});
+  const shInv=new T.Matrix4().copy(sh.matrixWorld).invert();
+  const wPlaneKeep=new T.Plane().setFromNormalAndCoplanarPoint(n.clone().negate(),cp);
+  for(const p of armParts)clipPart(p,sh,wPlaneKeep.clone().applyMatrix4(shInv));
+  // cap on the stump, facing out of the cut
+  const cap=g.sa[s];sh.add(cap);cap.position.copy(cp).applyMatrix4(shInv);cap.quaternion.copy(sh.getWorldQuaternion(_cQ).invert()).multiply(new T.Quaternion().setFromUnitVectors(new V3(0,0,1),n));
+  cap.scale.setScalar(inUpper?.06:.05);cap.visible=true;
+  // the flying piece: a fresh copy of the arm chain, clipped to the far side of the same plane
+  const k=s===0?'L':'R',nsh=new T.Group(),mkp=(name,par,src)=>{const p=makePart(g,name,8);par.add(p.g);p.setLOD(1);for(const key of['uBl','uBr','uWd','uWdD'])p.u[key].value.forEach((v,i)=>v.copy(src.u[key].value[i]));return p};
+  const srcOf=par=>armParts.find(p=>p.g.parent===par);
+  const pU=mkp('upper'+k,nsh,srcOf(sh));const nel=new T.Group();nel.position.copy(el.position);nel.quaternion.copy(el.quaternion);nsh.add(nel);const pF=mkp('fore'+k,nel,srcOf(el));
+  const nwr=new T.Group();nwr.position.copy(wr.position);nwr.quaternion.copy(wr.quaternion);nel.add(nwr);const pH=mkp('hand'+(k==='L'?'R':'L'),nwr,srcOf(wr));
+  sh.getWorldQuaternion(_cQ);sh.getWorldScale(_cS);
+  const holder=new T.Group();holder.position.copy(cp);holder.quaternion.copy(_cQ);holder.scale.copy(_cS);scene.add(holder);
+  holder.add(nsh);nsh.position.copy(S0).sub(cp).applyQuaternion(_cQ.clone().invert()).divide(_cS);holder.updateMatrixWorld(true);
+  const nInv=new T.Matrix4().copy(nsh.matrixWorld).invert(),wPlaneFar=new T.Plane().setFromNormalAndCoplanarPoint(n.clone(),cp);
+  for(const p of(inUpper?[pU,pF,pH]:[pF,pH]))clipPart(p,nsh,wPlaneFar.clone().applyMatrix4(nInv));
+  if(!inUpper)pU.g.visible=false;
+  const cap2=makeXSec(g);nsh.add(cap2);cap2.position.copy(cp).applyMatrix4(nInv);cap2.quaternion.copy(nsh.getWorldQuaternion(new T.Quaternion()).invert()).multiply(new T.Quaternion().setFromUnitVectors(new V3(0,0,1),n.clone().negate()));cap2.scale.setScalar(inUpper?.06:.05);
+  const piece={obj:holder,pos:holder.position,vel:b.vel.clone().addScaledVector(dir,(spd||6)*.45).add(new V3(0,2,0)),ang:randV(7),r:.12,mass:4,bleed:3,life:25,stump:new V3(),link:null};pieces.push(piece);
+  // blood: the stump sprays, the piece dribbles
+  addArtery(sh,cp,n,1.2,5);bleed(cp,n,1,b.vel);spawnGibs(cp,b.vel.clone().addScaledVector(dir,(spd||6)*.3),2,{organs:false});
+  sfx('crunch',cp,1);sfx('wet',cp,1);sfx('sizzle',cp,.5);b.agony=8+rnd()*4;b.gw=1;goreBurst(cp,dir,1.4,b.vel)}
+{const s1=severArm;severArm=function(b,s,dir,spd){const L=lastCut;lastCut=null;if(L&&L.b===b&&L.s===s&&simT-L.t<.2&&!b.sev[s]&&b.alive){try{cleanSever(b,s,L.pt,dir,spd);return}catch(e){console.warn('clean cut',e)}}return s1(b,s,dir,spd)}}
+{const h1=hitBot;hitBot=function(b,o){if(o&&o.sev>=0&&o.pt&&!o.blunt)lastCut={b,s:o.sev,pt:o.pt.clone(),t:simT};
+  // revolver head shots burst the head
+  if(o&&o.wound==='hole'&&b.head&&(o.dmg||0)>=90&&o.pt&&o.pt.distanceTo(b.g.headG.getWorldPosition(_cC))<.32){o.decap=true;b._burst=true}
+  // a hard sharp hit across the torso opens it up
+  if(o&&!o.blunt&&o.pt&&(o.spd||0)>5&&b.alive&&S.gore!==1&&o.pt.distanceTo(b.pos)<.45&&rnd()<.5){spawnGibs(o.pt,(o.dir||Y).clone().multiplyScalar(2),3,{organs:true});b.g.mark('cut',o.pt,1.3,o.dir||Y)}
+  return h1(b,o)}}
+{const d1=decap;decap=function(b,dir,spd){const burst=b._burst;b._burst=false;const n0=pieces.length;const hp=b.head?b.g.headG.getWorldPosition(new V3()):null;d1(b,dir,spd);
+  if(burst&&hp){for(let i=pieces.length-1;i>=n0;i--){const p=pieces[i];let hit=false;p.obj.traverse(o=>{if(o===b.g.headG)hit=true});if(hit){scene.remove(p.obj);pieces.splice(i,1)}}
+    spawnGibs(hp,dir.clone().multiplyScalar(4),10,{organs:false});goreBurst(hp,dir,2.4,b.vel);for(let k=0;k<3;k++)splatRay(hp,dir.clone().add(randV(.6)).normalize(),.4+rnd()*.3);sfx('squelch',hp,1.2);sfx('crunch',hp,1.2)}}}
+// blood drips off bloody hands and blades
+let wDripT=0;function weaponDrip(dt){wDripT-=dt;if(wDripT>0||S.gore===2)return;wDripT=.18;for(const h of hands){if(!(h.blood>.25)||mode!=='xr')continue;if(rnd()>h.blood*.7)continue;
+  const p=h.pos.clone().add(randV(.06));PB.spawn(p,new V3(0,-.3,0),1.4,bloodCol(),.01+rnd()*.008,GF(p.x,p.z)+.01,gravAt(p));if(rnd()<.35)decal(new V3(p.x,GF(p.x,p.z)+.004,p.z),new V3(0,1,0),.03+rnd()*.04,bloodCol());h.blood*=.985}}
 
 function gameFrame(){const dt=Math.min(clock.getDelta(),.05);if(!MAP)return;
   if(mode==='lobby'){simT+=dt;lobbyA+=dt*.05;const f=MAP.focus;rig.rotation.y=lobbyA;rig.position.set(f.x+Math.sin(lobbyA)*MAP.orbit,0,f.z+Math.cos(lobbyA)*MAP.orbit);rig.position.y=Math.max(GF(rig.position.x,rig.position.z),WATER)+2.6;camera.rotation.set(-.14,0,0);rig.updateMatrixWorld();
@@ -3558,14 +3614,14 @@ renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();$
 window.addEventListener('pagehide',()=>{const cur=renderer.xr.getSession();if(cur)cur.end().catch(()=>{})});
 let xrOK=false,ready=false;const syncBtn=()=>{$('#vr').disabled=!(ready&&(xrOK||!!navigator.xr))};
 (async()=>{try{xrOK=!!(navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr'))}catch(e){}syncBtn();if(ready)$('#note').textContent=xrOK?'Ready. Put on your headset and press Load into game.':'No VR headset found. Open this page in the Meta Quest Browser to play.'})();
-window.GB={GUNFIT,applyGunFit,AxesHelper:T.AxesHelper,get hitBot(){return hitBot},get severArm(){return severArm},get decapF(){return decap},get killBotF(){return killBot},ARTS,LENS,DECP,lensSplat,screenTrauma,goreBurst,poolDecal,get vigA(){return vigA},dropMesh,rayWorld,Goob,acidHit,liquefy,acidState,DROPS,loadAcidGun,rvState,revolverAction,revolverTick,punchPulse,renderer,restartLoop:()=>renderer.setAnimationLoop(__loopFn),GF,nails,embedded,nailsTick,nailgunFire,ngState,ARM,armourHit,hurtPlayer,enterMech,makeCleaver,twoGrabCheck,clState,cleaverTick,cleaverMelee,fpArms_:()=>fpArms,GEO,Sset:S,melee,saberToggle,saberState,clashTick,meatTick,aiCount,aiFillTick,Box3:T.Box3,get fpArms(){return fpArms},webBot,webSplat,WEAPONS,showW,SPAWNS,firePulse,openMenu,get piloting(){return piloting},drawHUD,spawnMech,enterMech,exitMech,grabStart,ripCheck,get mech(){return mech},get pieces(){return pieces},DEF,DEFU,defFlush,buildMap,defStamp,stampHand,decal,get P(){return P},Bot,V3,FPArm,severArm,decap,killBot,hitBot,spawnGibs,explode,bleed,get water(){return water},enterGame,openMenu,closeMenu,startPlay,camera,rig,scene,bots,hands,menu,drawMenu,get mode(){return mode}};
+window.GB={pieces,CLIPS,GUNFIT,applyGunFit,AxesHelper:T.AxesHelper,get hitBot(){return hitBot},get severArm(){return severArm},get decapF(){return decap},get killBotF(){return killBot},ARTS,LENS,DECP,lensSplat,screenTrauma,goreBurst,poolDecal,get vigA(){return vigA},dropMesh,rayWorld,Goob,acidHit,liquefy,acidState,DROPS,loadAcidGun,rvState,revolverAction,revolverTick,punchPulse,renderer,restartLoop:()=>renderer.setAnimationLoop(__loopFn),GF,nails,embedded,nailsTick,nailgunFire,ngState,ARM,armourHit,hurtPlayer,enterMech,makeCleaver,twoGrabCheck,clState,cleaverTick,cleaverMelee,fpArms_:()=>fpArms,GEO,Sset:S,melee,saberToggle,saberState,clashTick,meatTick,aiCount,aiFillTick,Box3:T.Box3,get fpArms(){return fpArms},webBot,webSplat,WEAPONS,showW,SPAWNS,firePulse,openMenu,get piloting(){return piloting},drawHUD,spawnMech,enterMech,exitMech,grabStart,ripCheck,get mech(){return mech},get pieces(){return pieces},DEF,DEFU,defFlush,buildMap,defStamp,stampHand,decal,get P(){return P},Bot,V3,FPArm,severArm,decap,killBot,hitBot,spawnGibs,explode,bleed,get water(){return water},enterGame,openMenu,closeMenu,startPlay,camera,rig,scene,bots,hands,menu,drawMenu,get mode(){return mode}};
 (async()=>{try{await loadAll()}catch(e){console.error(e);ready=true;syncBtn();$('#note').textContent='Loaded with a problem: '+(e&&e.message||e)+'. You can still try Load into game.'}})();
 async function loadAll(){applyGore();await sculptAll(f=>{$('#prog').style.width=Math.round(f*100)+'%';$('#note').textContent=`Sculpting the Goobuses… ${Math.round(f*100)}%`});
   buildHands();try{loadAcidGun()}catch(e){console.warn(e)}hands[0].mesh.add(wrist);wrist.position.set(0,.05,.07);wrist.rotation.set(-Math.PI/2,0,0);hands.forEach(h=>h.mesh.position.set(0,-50,0));
   $('#note').textContent='Building the map…';await new Promise(r=>setTimeout(r,20));buildMap('cherry');drawWrist();
   $('#note').textContent='Preparing shaders…';await new Promise(r=>setTimeout(r,30));
   /* compile up front, synchronously: the async version can stall forever on some headsets and kept the button locked */
-  try{hands.forEach(h=>h.weps.forEach(w=>{if(w)w.visible=true}));renderer.compile(scene,camera)}catch(e){console.warn('precompile skipped',e)}finally{hands.forEach(h=>h.weps.forEach((w,i)=>{if(w)w.visible=i===h.w}))}
+  try{hands.forEach(h=>h.weps.forEach(w=>{if(w)w.visible=true}));const _dp=makePart({u:charU(0)},'upperL',2);_dp.setLOD(1);_dp.skin.clippingPlanes=[new T.Plane(new V3(0,1,0),99)];_dp.g.position.copy(camera.getWorldPosition(new V3())).add(new V3(0,0,-2));scene.add(_dp.g);renderer.compile(scene,camera);scene.remove(_dp.g)}catch(e){console.warn('precompile skipped',e)}finally{hands.forEach(h=>h.weps.forEach((w,i)=>{if(w)w.visible=i===h.w}))}
   ready=true;syncBtn();
   $('#note').textContent=xrOK?'Ready. Put on your headset and press Load into game.':'No VR headset found. Open this page in the Meta Quest Browser to play.'}
 </script>
