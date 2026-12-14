@@ -3063,7 +3063,7 @@ function drawWrist(){const g=wctx;g.clearRect(0,0,512,300);g.fillStyle='rgba(18,
   g.fillStyle='#9fd8ff';g.fillText(roomLine(),24,228);g.fillStyle='#cdb6c0';g.font='24px Outfit,sans-serif';g.fillText(`KOs ${KOs} · Y or B: menu`,24,270);wtex.needsUpdate=true}
 const hurtSph=new T.Mesh(new T.SphereGeometry(.3,16,12),new T.MeshBasicMaterial({color:0x9a0012,transparent:true,opacity:0,side:T.BackSide,depthTest:false}));hurtSph.renderOrder=999;camera.add(hurtSph);
 function hurtPlayer(d,dir,pt,kind){if(!P.alive||mode!=='xr'||!inGame)return;if(piloting)d=armourHit(d,dir,pt,kind);P.hp-=d;P.hurtT=1;P.regen=3;P.combat=4;P.vel.addScaledVector(dir,piloting?.5:4);P.vel.y+=piloting?.15:1.5;if(!piloting)releaseHands();sfx('hurt',null,.8);haptic(0,.8,80);haptic(1,.8,80);
-  if(P.hp<=0){P.hp=0;P.deaths++;bleed(camWorld().add(new V3(0,-.3,0)),dir,1);respawn()}}
+  if(P.hp<=0){bleed(camWorld().add(new V3(0,-.3,0)),dir,1);playerDeath(kind==='bullet'?'shot':'hurt',dir)}}
 function respawn(){if(piloting)exitMech(true);P.lost=[0,0];P.heldBy=null;for(const h of hands)grabEnd(h);rig.position.copy(MAP.spawn);rig.position.y=GF(MAP.spawn.x,MAP.spawn.z)+.05-FO();P.vel.set(0,0,0);P.hp=100;P.fuel=100;releaseHands();rh.length=0;for(const h of hands){h.hook=null;h.pos.copy(rig.position);h.last=null;h.vh.length=0}}
 function releaseHands(){for(const h of hands){h.touch=false;if(h.last)h.last=null}}
 function haptic(i,v,ms){try{hands[i].src?.gamepad?.hapticActuators?.[0]?.pulse(v,ms)}catch(e){}}
@@ -3502,7 +3502,7 @@ function goreOnHit(b,o){if(!b.alive)return;const pt=o.pt||b.pos.clone().setY(b.p
     if(this.dripT<=0){this.dripT=.45;const g=GF(this.pos.x,this.pos.z);if(this.pos.y-g<1.3){if(this.crawl>.5&&sp>.3)smear(this.pos,this.vel,.16,.3);else decal(new V3(this.pos.x+(rnd()-.5)*.3,g+.004,this.pos.z+(rnd()-.5)*.3),new V3(0,1,0),.04+rnd()*.07,bloodCol())}}}}}
 
 let dripAmb=0,dragT=0;
-function goreTick(dt){clipTick();weaponDrip(dt);PM.mat.uniforms.uScale.value=PB.mat.uniforms.uScale.value;PM.mat.uniforms.uTime.value=simT;PM.update();vigA=Math.max(0,vigA-dt*1.6);vigMat.uniforms.uA.value=vigA;vigM.visible=vigA>.004;lensTick(dt);if(hitStop>0)return;arteryTick(dt);
+function goreTick(dt){achTick(dt);clipTick();weaponDrip(dt);PM.mat.uniforms.uScale.value=PB.mat.uniforms.uScale.value;PM.mat.uniforms.uTime.value=simT;PM.update();vigA=Math.max(0,vigA-dt*1.6);vigMat.uniforms.uA.value=vigA;vigM.visible=vigA>.004;lensTick(dt);if(hitStop>0)return;arteryTick(dt);
   // dragging a body or limb leaves a smear
   dragT-=dt;if(dragT<=0&&S.gore!==2){dragT=.12;for(const p of pieces){if(p.gib||p.prop||!(p.bleed>0||p.bot))continue;const sp=Math.hypot(p.vel.x,p.vel.z);
     if(sp>.6&&p.pos.y-GF(p.pos.x,p.pos.z)<p.r+.18&&(p.held||p.bot||sp>1.5))smear(p.pos,p.vel,p.bot?.3:.12,Math.min(.6,.15+sp*.08))}
@@ -3563,6 +3563,125 @@ function cleanSever(b,s,pt,dir,spd){const g=b.g,sh=g.sh[s],el=g.el[s],wr=g.wr[s]
 // blood drips off bloody hands and blades
 let wDripT=0;function weaponDrip(dt){wDripT-=dt;if(wDripT>0||S.gore===2)return;wDripT=.18;for(const h of hands){if(!(h.blood>.25)||mode!=='xr')continue;if(rnd()>h.blood*.7)continue;
   const p=h.pos.clone().add(randV(.06));PB.spawn(p,new V3(0,-.3,0),1.4,bloodCol(),.01+rnd()*.008,GF(p.x,p.z)+.01,gravAt(p));if(rnd()<.35)decal(new V3(p.x,GF(p.x,p.z)+.004,p.z),new V3(0,1,0),.03+rnd()*.04,bloodCol());h.blood*=.985}}
+/* =====================================================================
+   ACHIEVEMENTS, PLAYER RAGDOLL DEATHS, REVOLVER SPIN
+   ===================================================================== */
+const ACH=[
+ ['first_blood','First Blood','Draw blood for the first time'],
+ ['two_face','Two Face','Burn half of a face off with acid'],
+ ['roulette','Russian Roulette','Shoot yourself with the revolver'],
+ ['gunslinger','Gunslinger','Spin the revolver on one finger'],
+ ['quickdraw','Quick Draw','Fire 6 revolver shots in 3 seconds'],
+ ['headpopper','Head Popper','Burst a head with a revolver shot'],
+ ['clean_cut','Clean Cut','Slice a limb clean off'],
+ ['off_head','Off With Their Head','Take a head clean off'],
+ ['meltdown','Meltdown','Melt an NPC into a puddle'],
+ ['acid_bath','Acid Bath','Eat all the way through with acid'],
+ ['disarmed','Disarmed','Cut off both arms of one NPC'],
+ ['crawl','Crawl Space','Leave an NPC crawling on the ground'],
+ ['artery','Arterial Spray','Open an artery'],
+ ['fresh_meat','Fresh Meat','Sink the meat hook into someone'],
+ ['pulse','Pulse Puncher','Land a pulse gauntlet punch'],
+ ['nailed','Nailed It','Fire 50 nails'],
+ ['ignite','Hot Blade','Ignite the plasma blade'],
+ ['butcher','Butcher','Get 10 kills'],
+ ['massacre','Massacre','Get 50 kills'],
+ ['painter','Red Painter','Leave 200 blood marks'],
+ ['monke','Monke Mode','Launch faster than 5 m/s with your arms'],
+ ['flyer','Frequent Flyer','Stay in the air for 3 seconds'],
+ ['splash','Splash Zone','Fall into the lake'],
+ ['grapple','Grappler','Hook onto something with the grapple'],
+ ['spider','Spider-Monke','Swing from a web'],
+ ['point','Point Taken','Point with one finger'],
+ ['snow','Snow Day','Visit the Snowy Christmas Village'],
+ ['dead_again','Dead Again','Die 5 times'],
+ ['social','Social Monke','Play with another person'],
+ ['ragdoll','Floppy','Die and go limp']];
+const ACHS=(()=>{try{return JSON.parse(localStorage.getItem('goobusAch')||'{}')}catch(e){return{}}})();ACHS.got=ACHS.got||{};ACHS.st=ACHS.st||{kills:0,nails:0,decals:0};
+function achSave(){try{localStorage.setItem('goobusAch',JSON.stringify(ACHS))}catch(e){}}
+let achSaveT=0;function achStat(k,n=1){ACHS.st[k]=(ACHS.st[k]||0)+n;achSaveT=1}
+// toast in front of the headset
+const TC=document.createElement('canvas');TC.width=640;TC.height=150;const tcx=TC.getContext('2d');const ttex=new T.CanvasTexture(TC);ttex.colorSpace=T.SRGBColorSpace;
+const toast=new T.Mesh(new T.PlaneGeometry(.34,.08),new T.MeshBasicMaterial({map:ttex,transparent:true,depthTest:false,depthWrite:false}));toast.renderOrder=1001;toast.position.set(0,-.13,-.55);toast.visible=false;camera.add(toast);
+const toastQ=[];let toastT=0;
+function drawToast(a){tcx.clearRect(0,0,640,150);tcx.fillStyle='rgba(22,14,21,.94)';tcx.beginPath();tcx.roundRect(0,0,640,150,34);tcx.fill();tcx.strokeStyle='#ffd24a';tcx.lineWidth=6;tcx.stroke();
+  tcx.fillStyle='#ffd24a';tcx.beginPath();tcx.arc(75,75,42,0,7);tcx.fill();tcx.fillStyle='#2a1a06';tcx.font='800 50px Outfit,system-ui,sans-serif';tcx.textAlign='center';tcx.textBaseline='middle';tcx.fillText('★',75,78);
+  tcx.textAlign='left';tcx.fillStyle='#ffd24a';tcx.font='700 26px Outfit,system-ui,sans-serif';tcx.fillText('ACHIEVEMENT UNLOCKED',140,46);tcx.fillStyle='#fff3f6';tcx.font='800 40px Outfit,system-ui,sans-serif';tcx.fillText(a[1],140,92);
+  tcx.fillStyle='#cdb6c0';tcx.font='400 22px Outfit,system-ui,sans-serif';tcx.fillText(a[2],140,128);ttex.needsUpdate=true}
+function unlock(id){if(ACHS.got[id])return;const a=ACH.find(x=>x[0]===id);if(!a)return;ACHS.got[id]=Date.now();achSave();toastQ.push(a);if(menu.open)drawAchList()}
+function toastTick(dt){if(toastT>0){toastT-=dt;const k=Math.min(1,toastT*3,(3.2-toastT)*4);toast.material.opacity=k;if(toastT<=0)toast.visible=false;return}
+  const a=toastQ.shift();if(!a)return;drawToast(a);toast.visible=true;toastT=3.2;sfx('bell',null,.7);haptic(0,.4,40);haptic(1,.4,40)}
+// list of every achievement, hung under the menu
+const AC2=document.createElement('canvas');AC2.width=1024;AC2.height=560;const ac2=AC2.getContext('2d');const atex=new T.CanvasTexture(AC2);atex.colorSpace=T.SRGBColorSpace;atex.anisotropy=ANISO;
+const achPanel=new T.Mesh(new T.PlaneGeometry(1.15,1.15*560/1024),new T.MeshBasicMaterial({map:atex,transparent:true}));achPanel.visible=false;scene.add(achPanel);
+function drawAchList(){const g=ac2;g.clearRect(0,0,1024,560);g.fillStyle='rgba(22,14,21,.94)';g.beginPath();g.roundRect(0,0,1024,560,34);g.fill();
+  const n=ACH.filter(a=>ACHS.got[a[0]]).length;g.fillStyle='#fff3f6';g.font='800 34px Outfit,system-ui,sans-serif';g.textAlign='left';g.textBaseline='alphabetic';g.fillText('Achievements',36,52);
+  g.fillStyle='#ffd24a';g.font='700 26px Outfit,system-ui,sans-serif';g.textAlign='right';g.fillText(n+' / '+ACH.length,988,52);
+  ACH.forEach((a,i)=>{const col=i%3,row=i/3|0,x=28+col*328,y=72+row*48,got=!!ACHS.got[a[0]];g.fillStyle=got?'rgba(255,210,74,.16)':'rgba(255,255,255,.06)';g.beginPath();g.roundRect(x,y,314,42,10);g.fill();
+    g.fillStyle=got?'#ffd24a':'rgba(255,255,255,.25)';g.beginPath();g.arc(x+21,y+21,11,0,7);g.fill();if(got){g.fillStyle='#2a1a06';g.font='800 16px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText('✓',x+21,y+22)}
+    g.textAlign='left';g.textBaseline='alphabetic';g.fillStyle=got?'#fff3f6':'#a8939c';g.font='700 18px Outfit,system-ui,sans-serif';g.fillText(a[1],x+40,y+19);g.fillStyle=got?'#cdb6c0':'#7f6d75';g.font='400 13px Outfit,system-ui,sans-serif';g.fillText(a[2],x+40,y+36)});
+  atex.needsUpdate=true}
+{const o0=openMenu;openMenu=function(pg){o0(pg);panel.position.y+=.1;panel.updateMatrixWorld();achPanel.quaternion.copy(panel.quaternion);achPanel.position.copy(panel.position).add(new V3(0,-(1.17/2+.02+1.15*560/1024/2),0));achPanel.visible=true;drawAchList()}}
+{const c0=closeMenu;closeMenu=function(){c0();achPanel.visible=false}}
+
+// ---- player deaths: your body goes limp where you fell, then you respawn
+let deathT=0;
+function spawnRagdoll(pos,yaw,fur,dir,burst){try{const b=new Bot({id:-99,pos:pos.clone(),fur});b.yaw=yaw;b.root.rotation.y=yaw;b.root.position.copy(pos);b.root.updateMatrixWorld(true);b.vel.copy(dir).multiplyScalar(2);b._ragdoll=true;const k0=KOs;
+  if(burst){b._burst=true;decap(b,dir,6)}else killBot(b,dir,7);KOs=k0;setTimeout(()=>GOOBS.delete(b.g),30000);return b}catch(e){console.warn('ragdoll',e)}}
+function playerDeath(kind,dir){if(!P.alive)return;P.alive=false;P.deaths++;P.hp=0;dir=(dir||new V3(0,0,-1)).clone();const body=playerBody();body.y-=.35;
+  const yaw=Math.atan2(-camera.matrixWorld.elements[8],-camera.matrixWorld.elements[10])+Math.PI,burst=kind==='roulette';
+  const fwd=new V3(Math.sin(yaw),0,Math.cos(yaw));const pos=body.clone().addScaledVector(fwd,.55);
+  spawnRagdoll(pos,yaw,S.fur,dir,burst);netFx({k:'die',p:r3(pos),d:r3(dir),f:S.fur,y:+yaw.toFixed(2),b:burst?1:0});
+  if(kind==='roulette')unlock('roulette');unlock('ragdoll');if(P.deaths>=5)unlock('dead_again');deathT=1.8;releaseHands();sfx('thud',pos,1)}
+{const pf=playFx;playFx=function(d){if(d.k==='die'){const p=new V3().fromArray(d.p);spawnRagdoll(p,d.y||0,d.f|0,new V3().fromArray(d.d),!!d.b);return}return pf(d)}}
+function deathTick(dt){if(deathT<=0)return;deathT-=dt;P.hurtT=Math.max(P.hurtT,Math.min(2,(1.8-deathT)*3));if(deathT<=0){P.alive=true;respawn();P.hurtT=.6}}
+
+// ---- revolver spin on the index finger (hold grip, not the trigger)
+const _spQ=new T.Quaternion(),_spA=new V3(),_spP=new V3();
+function revolverSpin(h,dt){const W=h.weps[11];if(!W||!W.userData.fit)return;const f=W.userData.fit;const want=h.w===11&&h.grip>.5&&!h.trig&&!menu.open&&!P.lost[h.i];
+  h.spinV=lerp(h.spinV||0,want?22:0,1-Math.exp(-dt*(want?5:3)));h.spinA=(h.spinA||0)+h.spinV*dt;
+  if(!want&&h.spinV<4){const tgt=Math.ceil(h.spinA/(Math.PI*2)-.05)*Math.PI*2;h.spinA=lerp(h.spinA,tgt,1-Math.exp(-dt*14));if(Math.abs(h.spinA-tgt)<.01){h.spinA=0;h.spinN=0}}
+  h.spinning=want||Math.abs(h.spinA%(Math.PI*2))>.02;
+  if(want){const r=Math.floor(h.spinA/(Math.PI*2));if(r!==h.spinR){h.spinR=r;h.spinN=(h.spinN||0)+1;sfx('zip',h.pos,.25);haptic(h.i,.25,12);if(h.spinN>=2)unlock('gunslinger')}}
+  applyGunFit(f,h.side);if(h.spinA===0)return;
+  const piv=_spP.set(0,.012,-.066).applyQuaternion(f.quaternion).add(f.position);_spA.set(1,0,0).applyQuaternion(f.quaternion);_spQ.setFromAxisAngle(_spA,-h.spinA);
+  f.position.sub(piv).applyQuaternion(_spQ).add(piv);f.quaternion.premultiply(_spQ)}
+{const gp=gripPoseFor;gripPoseFor=function(h){if(h.w===11&&h.spinning&&!h.gr)return[.25,1,1,1,.85];return gp(h)}}
+
+// ---- self-shot and quick-draw
+const shotTimes=[];
+{const rf=revolverFire;revolverFire=function(h,R,s){const t=performance.now();shotTimes.push(t);while(shotTimes.length&&t-shotTimes[0]>3000)shotTimes.shift();if(shotTimes.length>=6)unlock('quickdraw');
+  try{R.rv.updateWorldMatrix(true,true);const o=R.muz.getWorldPosition(new V3()),dir=new V3(0,0,-1).applyQuaternion(R.rv.getWorldQuaternion(new T.Quaternion())).normalize();
+    if(mode==='xr'&&inGame&&P.alive){const hd=camWorld(),to=hd.clone().sub(o),L=to.length();if(L<.12||(L<.7&&to.normalize().dot(dir)>.86)){rf(h,R,s);bleed(hd,dir,1.4);for(let k=0;k<3;k++)splatRay(hd,dir.clone().add(randV(.5)).normalize(),.4);playerDeath('roulette',dir);return}}}catch(e){}
+  return rf(h,R,s)}}
+
+// ---- event hooks for the rest
+{const f=hitBot;hitBot=function(b,o){if(o&&(o.dmg>0)&&(!o.blunt||o.dmg>30))unlock('first_blood');return f(b,o)}}
+{const f=killBot;killBot=function(b,dir,spd){const was=b.alive;f(b,dir,spd);if(was&&!b._ragdoll){achStat('kills');if(ACHS.st.kills>=10)unlock('butcher');if(ACHS.st.kills>=50)unlock('massacre')}}}
+{const f=decap;decap=function(b,dir,spd){const burst=b._burst,had=b.head;f(b,dir,spd);if(had&&!b._ragdoll){unlock('off_head');if(burst)unlock('headpopper')}}}
+{const f=severArm;severArm=function(b,s,dir,spd){f(b,s,dir,spd);if(b.sev[0]&&b.sev[1]&&b.alive)unlock('disarmed')}}
+{const f=cleanSever;cleanSever=function(...a){f(...a);unlock('clean_cut')}}
+{const f=liquefy;liquefy=function(...a){f(...a);unlock('meltdown')}}
+{const f=addArtery;addArtery=function(...a){f(...a);if(inGame)unlock('artery')}}
+{const f=punchPulse;punchPulse=function(...a){f(...a);unlock('pulse')}}
+{const f=fireNail;fireNail=function(...a){f(...a);achStat('nails');if(ACHS.st.nails>=50)unlock('nailed')}}
+{const f=saberToggle;saberToggle=function(h,force){f(h,force);if(saberState(h).on)unlock('ignite')}}
+{const f=decal;decal=function(p,n,size,col,wet=true){f(p,n,size,col,wet);if(wet&&col&&col.g<.1){achStat('decals');if(ACHS.st.decals>=200)unlock('painter')}}}
+{const f=acidHit;acidHit=function(goob,root,pt,amt){f(goob,root,pt,amt);const A=goob.acid;if(!A)return;
+  if(A.spots.some(s=>s.d>=2.6))unlock('acid_bath');
+  // half a face: a deep burn on one side of the head (the head sits ~.62 up the body)
+  const face=A.spots.filter(s=>s.p.y>.5&&s.d>1.15);if(face.some(s=>Math.abs(s.p.x)>.035)&&face.filter(s=>s.p.x>.02).length*face.filter(s=>s.p.x<-.02).length===0)unlock('two_face')}}
+let achT=0,airT=0;
+function achTick(dt){toastTick(dt);deathTick(dt);for(const h of hands)revolverSpin(h,dt);
+  if(achSaveT>0){achSaveT-=dt;if(achSaveT<=0)achSave()}
+  achT-=dt;if(achT>0)return;achT=.2;if(!inGame)return;
+  if(S.map==='snow')unlock('snow');if(NET.players.size>0)unlock('social');
+  for(const b of bots)if(b.alive&&b.crawl>.6)unlock('crawl');
+  if(mode!=='xr')return;
+  if(P.vel.length()>5&&!hands.some(h=>h.hook))unlock('monke');
+  const air=!P.grounded&&!hands[0].touch&&!hands[1].touch;airT=air?airT+.2:0;if(airT>=3)unlock('flyer');
+  if(WATER>-50&&camWorld().y-.6<WATER)unlock('splash');
+  for(const h of hands){if(h.hook&&h.w===4)unlock('grapple');if(h.hook&&h.w===9&&P.vel.length()>2)unlock('spider');if(h.w===0&&h.grip>.5&&!h.trig)unlock('point');if(h.meat&&h.meat.stuck)unlock('fresh_meat')}}
 
 function gameFrame(){const dt=Math.min(clock.getDelta(),.05);if(!MAP)return;
   if(mode==='lobby'){simT+=dt;lobbyA+=dt*.05;const f=MAP.focus;rig.rotation.y=lobbyA;rig.position.set(f.x+Math.sin(lobbyA)*MAP.orbit,0,f.z+Math.cos(lobbyA)*MAP.orbit);rig.position.y=Math.max(GF(rig.position.x,rig.position.z),WATER)+2.6;camera.rotation.set(-.14,0,0);rig.updateMatrixWorld();
@@ -3620,7 +3739,7 @@ renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();$
 window.addEventListener('pagehide',()=>{const cur=renderer.xr.getSession();if(cur)cur.end().catch(()=>{})});
 let xrOK=false,ready=false;const syncBtn=()=>{$('#vr').disabled=!(ready&&(xrOK||!!navigator.xr))};
 (async()=>{try{xrOK=!!(navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr'))}catch(e){}syncBtn();if(ready)$('#note').textContent=xrOK?'Ready. Put on your headset and press Load into game.':'No VR headset found. Open this page in the Meta Quest Browser to play.'})();
-window.GB={pieces,CLIPS,GUNFIT,applyGunFit,AxesHelper:T.AxesHelper,get hitBot(){return hitBot},get severArm(){return severArm},get decapF(){return decap},get killBotF(){return killBot},ARTS,LENS,DECP,lensSplat,screenTrauma,goreBurst,poolDecal,get vigA(){return vigA},dropMesh,rayWorld,Goob,acidHit,liquefy,acidState,DROPS,loadAcidGun,rvState,revolverAction,revolverTick,punchPulse,renderer,restartLoop:()=>renderer.setAnimationLoop(__loopFn),GF,nails,embedded,nailsTick,nailgunFire,ngState,ARM,armourHit,hurtPlayer,enterMech,makeCleaver,twoGrabCheck,clState,cleaverTick,cleaverMelee,fpArms_:()=>fpArms,GEO,Sset:S,melee,saberToggle,saberState,clashTick,meatTick,aiCount,aiFillTick,Box3:T.Box3,get fpArms(){return fpArms},webBot,webSplat,WEAPONS,showW,SPAWNS,firePulse,openMenu,get piloting(){return piloting},drawHUD,spawnMech,enterMech,exitMech,grabStart,ripCheck,get mech(){return mech},get pieces(){return pieces},DEF,DEFU,defFlush,buildMap,defStamp,stampHand,decal,get P(){return P},Bot,V3,FPArm,severArm,decap,killBot,hitBot,spawnGibs,explode,bleed,get water(){return water},enterGame,openMenu,closeMenu,startPlay,camera,rig,scene,bots,hands,menu,drawMenu,get mode(){return mode}};
+window.GB={ACH,ACHS,unlock,playerDeath,spawnRagdoll,get deathT(){return deathT},pieces,CLIPS,GUNFIT,applyGunFit,AxesHelper:T.AxesHelper,get hitBot(){return hitBot},get severArm(){return severArm},get decapF(){return decap},get killBotF(){return killBot},ARTS,LENS,DECP,lensSplat,screenTrauma,goreBurst,poolDecal,get vigA(){return vigA},dropMesh,rayWorld,Goob,acidHit,liquefy,acidState,DROPS,loadAcidGun,rvState,revolverAction,revolverTick,punchPulse,renderer,restartLoop:()=>renderer.setAnimationLoop(__loopFn),GF,nails,embedded,nailsTick,nailgunFire,ngState,ARM,armourHit,hurtPlayer,enterMech,makeCleaver,twoGrabCheck,clState,cleaverTick,cleaverMelee,fpArms_:()=>fpArms,GEO,Sset:S,melee,saberToggle,saberState,clashTick,meatTick,aiCount,aiFillTick,Box3:T.Box3,get fpArms(){return fpArms},webBot,webSplat,WEAPONS,showW,SPAWNS,firePulse,openMenu,get piloting(){return piloting},drawHUD,spawnMech,enterMech,exitMech,grabStart,ripCheck,get mech(){return mech},get pieces(){return pieces},DEF,DEFU,defFlush,buildMap,defStamp,stampHand,decal,get P(){return P},Bot,V3,FPArm,severArm,decap,killBot,hitBot,spawnGibs,explode,bleed,get water(){return water},enterGame,openMenu,closeMenu,startPlay,camera,rig,scene,bots,hands,menu,drawMenu,get mode(){return mode}};
 (async()=>{try{await loadAll()}catch(e){console.error(e);ready=true;syncBtn();$('#note').textContent='Loaded with a problem: '+(e&&e.message||e)+'. You can still try Load into game.'}})();
 async function loadAll(){applyGore();await sculptAll(f=>{$('#prog').style.width=Math.round(f*100)+'%';$('#note').textContent=`Sculpting the Goobuses… ${Math.round(f*100)}%`});
   buildHands();try{loadAcidGun()}catch(e){console.warn(e)}hands[0].mesh.add(wrist);wrist.position.set(0,.05,.07);wrist.rotation.set(-Math.PI/2,0,0);hands.forEach(h=>h.mesh.position.set(0,-50,0));
