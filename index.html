@@ -1277,7 +1277,7 @@ function bleed(p,dir,amt,inh){const g=S.gore,gr=gravAt(p);
     PB.spawn(p,_bv,.9+rnd()*1.1,bloodCol(),.007+rnd()*rnd()*.03*(g===0?1:.6),fl,gr)}
   if(g===2)for(let i=0;i<cnt;i++){_bv.set(rnd()-.5,rnd(),rnd()-.5).multiplyScalar(6).addScaledVector(dir,3);PG.spawn(p,_bv,.25+rnd()*.35,new T.Color(1,.6+rnd()*.3,.2),.02,fl,9.8)}}
 function splatRay(p,dir,size){const d=_bv.copy(dir).add(new V3(0,-.7,0)).normalize();const h=rayWorld(p,d,4,.1);const at=h>0?p.clone().addScaledVector(d,h):new V3(p.x,GF(p.x,p.z),p.z);
-  const n=new V3();_pp.copy(at).addScaledVector(d,-.05);resolve(_pp,.06,n);if(n.lengthSq()<.5)gNorm(at.x,at.z,n);decal(at,n,size*(S.gore===1?.6:1),bloodCol())}
+  const n=new V3();_pp.copy(at).addScaledVector(d,-.05);resolve(_pp,.06,n);if(n.lengthSq()<.5)gNorm(at.x,at.z,n);decal(at,n,size*(S.gore===1?.6:1),bloodCol());if(n.y<.5&&S.gore!==2&&rnd()<.7&&typeof wallStreak==='function')wallStreak(at,n,size*.5)}
 
 /* ---------------- audio ---------------- */
 let AC=null,master,musicBus,noiseBuf;
@@ -2806,12 +2806,15 @@ float acidAt(vec3 p){float a=0.;if(uAcOn<.5)return 0.;for(int i=0;i<6;i++){if(uA
 function addAcid(m,u){if(!u.uAc){u.uAc={value:[0,1,2,3,4,5].map(()=>new T.Vector4())};u.uAcD={value:[0,0,0,0,0,0]};u.uRootInv={value:new T.Matrix4()}}
   if(!m.isFur)m.side=T.DoubleSide;const ob=m.onBeforeCompile,ck=m.customProgramCacheKey;m.customProgramCacheKey=()=>(ck?ck.call(m):'')+'|acid';
   m.onBeforeCompile=(sh,r)=>{ob&&ob(sh,r);Object.assign(sh.uniforms,{uAc:u.uAc,uAcD:u.uAcD,uRootInv:u.uRootInv,uAcT:ACIDT,uAcOn:u.uAcOn||(u.uAcOn={value:0})});
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\n'+ACIDG).replace('#include <begin_vertex>','#include <begin_vertex>\n{vec3 bl=(uRootInv*modelMatrix*vec4(transformed,1.)).xyz;vAcL=bl;float ac=acidAt(bl);if(ac>1.5)transformed-=normal*min(ac-1.5,1.2)*.035;}');
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\n'+ACIDG).replace('#include <begin_vertex>','#include <begin_vertex>\n{vec3 bl=(uRootInv*modelMatrix*vec4(transformed,1.)).xyz;vAcL=bl;float ac=acidAt(bl);float bl_=smoothstep(.62,.82,aN(bl*90.))*smoothstep(.3,.5,ac)*(1.-smoothstep(.75,.95,ac));transformed+=normal*bl_*.004;if(ac>1.5)transformed-=normal*min(ac-1.5,1.2)*.035;}');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+ACIDG)
-      .replace('#include <alphatest_fragment>','#include <alphatest_fragment>\nfloat ac=acidAt(vAcL),acEdge=0.;if(ac>0.){float bub=aN(vAcL*110.+vec3(0.,uAcT*1.5,0.));diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.13,.07,.03),vec3(.35,.05,.03),bub)*(.55+.7*bub),clamp(ac,0.,1.)*.9);\n  if(ac>1.){float th=(ac-1.)*.85;float n=aN(vAcL*26.)*.7+aN(vAcL*75.)*.3;if(n<th)discard;acEdge=smoothstep(th+.09,th,n);}}\n  if(!gl_FrontFacing&&uAcOn>.5){float fib=aN(vec3(vAcL.x*10.,vAcL.y*120.,vAcL.z*10.));diffuseColor.rgb=mix(vec3(.3,.015,.02),vec3(.62,.07,.05),fib);if(aN(vAcL*16.)>.7)diffuseColor.rgb=vec3(.86,.83,.74);}')
-      .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nif(ac>0.)roughnessFactor=mix(roughnessFactor,.1,clamp(ac,0.,1.));if(!gl_FrontFacing&&uAcOn>.5)roughnessFactor=.3;')
-      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nif(ac>0.&&gl_FrontFacing){vec3 bp=vAcL*160.+vec3(0.,uAcT*2.,0.);normal=normalize(normal+(vec3(aN(bp),aN(bp+7.1),aN(bp+13.3))-.5)*clamp(ac,0.,1.)*1.6);}')
-      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=mix(vec3(1.,.45,.05),vec3(.35,1.,.1),aN(vAcL*50.+uAcT))*acEdge*3.;')};return m}
+      .replace('#include <alphatest_fragment>','#include <alphatest_fragment>\nfloat ac=acidAt(vAcL),acEdge=0.,acW=0.,acRough=-1.,acBump=0.;if(ac>0.){float a1=clamp(ac,0.,1.),n1=aN(vAcL*40.),n3=aN(vAcL*9.);vec3 c=diffuseColor.rgb;\n  c=mix(c,c*vec3(1.2,.5,.45)+vec3(.07,0.,.005),smoothstep(0.,.3,a1));\n  float blis=smoothstep(.62,.82,aN(vAcL*90.))*smoothstep(.3,.5,a1)*(1.-smoothstep(.75,.95,a1));\n  vec3 nec=mix(vec3(.2,.15,.1),vec3(.32,.25,.16),n1)*(.85+.3*n3);c=mix(c,nec,smoothstep(.28,.6,a1)*.9);c=mix(c,vec3(.46,.38,.24),blis*.8);\n  vec3 esc=mix(vec3(.09,.05,.03),vec3(.24,.13,.06),n1);c=mix(c,esc,smoothstep(.5,.85,a1)*(.8+.2*n3));\n  float crk=(1.-smoothstep(.015,.05,abs(aN(vAcL*48.)-.5)))*smoothstep(.72,1.,a1);c=mix(c,vec3(.42,.03,.03),crk*.95);\n  acW=max(blis,crk);acRough=mix(mix(.35,.6,smoothstep(.28,.6,a1)),.9,smoothstep(.6,.95,a1));acRough=mix(acRough,.38,acW);acBump=blis*1.2+smoothstep(.6,.95,a1)*.5;\n  if(ac>1.){float th=(ac-1.)*.85;float n=aN(vAcL*26.)*.7+aN(vAcL*75.)*.3;if(n<th)discard;float e=smoothstep(th+.14,th,n);acEdge=e;\n    vec3 rim=mix(vec3(.06,.035,.02),vec3(.55,.4,.18),smoothstep(.3,.55,e));rim=mix(rim,vec3(.38,.03,.03)*(.7+.5*n1),smoothstep(.55,.85,e));\n    float fr=smoothstep(.55,.78,aN(vAcL*240.+vec3(0.,uAcT*3.,0.)))*smoothstep(.35,1.,e);rim=mix(rim,vec3(.7,.66,.52),fr*.75);c=mix(c,rim,smoothstep(0.,.25,e));\n    acW=max(acW,max(fr,smoothstep(.6,.95,e)));acRough=mix(acRough,.32,smoothstep(.3,.8,e));acBump=max(acBump,fr*1.5);}\n  diffuseColor.rgb=c;}\n  if(!gl_FrontFacing&&uAcOn>.5){float fib=aN(vec3(vAcL.x*10.,vAcL.y*120.,vAcL.z*10.)),dg=aN(vAcL*14.);vec3 mus=mix(vec3(.18,.012,.015),vec3(.38,.04,.035),fib);mus=mix(mus,vec3(.24,.13,.08),smoothstep(.45,.8,dg)*.7);\n    float fat=smoothstep(.62,.7,aN(vAcL*22.+3.1));mus=mix(mus,vec3(.5,.36,.15),fat*.7);float bo=smoothstep(.8,.85,aN(vAcL*16.));vec3 bone=vec3(.62,.55,.42)*(.75+.25*aN(vAcL*300.));diffuseColor.rgb=mix(mus,bone,bo);acRough=mix(.18,.45,bo);acW=1.;}')
+      .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nif(acRough>=0.)roughnessFactor=acRough;')
+      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nif(acBump>0.&&gl_FrontFacing){vec3 bp=vAcL*150.+vec3(0.,uAcT*1.5,0.);normal=normalize(normal+(vec3(aN(bp),aN(bp+7.1),aN(bp+13.3))-.5)*acBump*1.4);}')
+      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n')};return m}
+function addAcidCards(m,u){const ob=m.onBeforeCompile;m.customProgramCacheKey=()=>'cardacid';m.onBeforeCompile=(sh,r)=>{ob&&ob(sh,r);Object.assign(sh.uniforms,{uAc:u.uAc,uAcD:u.uAcD,uRootInv:u.uRootInv,uAcT:ACIDT,uAcOn:u.uAcOn});
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\n'+ACIDG).replace('#include <begin_vertex>','#include <begin_vertex>\n{vec4 wq=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nwq=instanceMatrix*wq;\n#endif\nvAcL=(uRootInv*modelMatrix*wq).xyz;}');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+ACIDG).replace('#include <alphatest_fragment>','#include <alphatest_fragment>\nif(uAcOn>.5){float ac=acidAt(vAcL);if(ac>.22)discard;diffuseColor.rgb*=1.-ac*2.;}')};return m}
 /* per-character acid state */
 function acidHit(goob,root,pt,amt){const A=goob.acid||(goob.acid={spots:[],root,melt:0,dead:false});const lp=root.worldToLocal(pt.clone());
   let s=A.spots.find(s=>s.p.distanceTo(lp)<.13);if(!s){if(A.spots.length>=6){A.spots.sort((a,b)=>a.d-b.d);A.spots.shift()}s={p:lp,r:.08,d:0};A.spots.push(s)}
@@ -2820,19 +2823,19 @@ function acidTick(dt){ACIDT.value=simT;
   for(const g of GOOBS){const A=g.acid;if(!A)continue;const u=g.u;if(!u||!u.uAc)continue;if(u.uAcOn)u.uAcOn.value=A.spots.length?1:0;A.root.updateMatrixWorld();u.uRootInv.value.copy(A.root.matrixWorld).invert();
     for(let i=0;i<6;i++){const s=A.spots[i];if(s){if(s.d>.4)s.d=Math.min(3.6,s.d+dt*.12);u.uAc.value[i].set(s.p.x,s.p.y,s.p.z,s.r);u.uAcD.value[i]=s.d;
         const wp=A.root.localToWorld(s.p.clone());
-        if(rnd()<dt*s.d*7){const green=rnd()<.4;PB.spawn(wp.clone().add(randV(s.r*.5)),new V3((rnd()-.5)*.2,-.3-rnd()*.4,(rnd()-.5)*.2),1.4,green?new T.Color(.35,1,.1):new T.Color(.28,0,.02),.016+rnd()*.016,GF(wp.x,wp.z)+.01,9.8);if(rnd()<.15)decal(new V3(wp.x,GF(wp.x,wp.z)+.01,wp.z),new V3(0,1,0),.06+rnd()*.06,green?new T.Color(.3,.9,.1):new T.Color(.25,0,.02))}
-        if(rnd()<dt*s.d*5)PV.spawn(wp.clone().add(randV(s.r*.4)),new V3((rnd()-.5)*.2,.35+rnd()*.3,(rnd()-.5)*.2),1.4+rnd(),new T.Color(.75,.85,.72),.12+rnd()*.12,-1e3,-.15)}
+        if(rnd()<dt*s.d*7){const green=rnd()<.45;PB.spawn(wp.clone().add(randV(s.r*.5)),new V3((rnd()-.5)*.2,-.3-rnd()*.4,(rnd()-.5)*.2),1.4,green?new T.Color(.5,.38,.14):new T.Color(.22,.01,.015),.016+rnd()*.016,GF(wp.x,wp.z)+.01,9.8);if(rnd()<.15)decal(new V3(wp.x,GF(wp.x,wp.z)+.01,wp.z),new V3(0,1,0),.06+rnd()*.06,green?new T.Color(.42,.3,.1):new T.Color(.22,.01,.015))}
+        if(rnd()<dt*s.d*2)PV.spawn(wp.clone().add(randV(s.r*.4)),new V3((rnd()-.5)*.15,.25+rnd()*.25,(rnd()-.5)*.15),1.2+rnd(),new T.Color(.62,.62,.6),.05+rnd()*.06,-1e3,-.15)}
       else u.uAcD.value[i]=0}}}
 /* droplets */
-const DROPS=[],DROPMAX=260;const dropMesh=new T.InstancedMesh(new T.SphereGeometry(.02,6,5),new T.MeshBasicMaterial({color:0x8dff3a}),DROPMAX);dropMesh.frustumCulled=false;dropMesh.count=0;scene.add(dropMesh);
+const DROPS=[],DROPMAX=260;const dropMesh=new T.InstancedMesh(new T.SphereGeometry(.02,6,5),new T.MeshStandardMaterial({color:0xb9c24a,roughness:.08,metalness:0,transparent:true,opacity:.85}),DROPMAX);dropMesh.frustumCulled=false;dropMesh.count=0;scene.add(dropMesh);
 const _adm=new T.Matrix4(),_adq=new T.Quaternion(),_ads=new V3();
 function dropsTick(dt){for(let i=DROPS.length-1;i>=0;i--){const d=DROPS[i];d.t+=dt;const p0=d.p.clone();d.v.y-=9.8*dt;d.p.addScaledVector(d.v,dt);const dir=d.v.clone().normalize(),seg=p0.distanceTo(d.p);let hit=null;
     for(const b of bots){if(!b.alive||b.pos.distanceTo(p0)>seg+2)continue;for(const p of b.parts){if(!p.a)continue;if(segSeg(p0,d.p,p.a,p.b,_c1,_c2)<p.r){hit={b,pt:_c1.clone()};break}}if(hit)break}
     if(!hit)for(const av of avatars()){if(av.body.distanceTo(p0)>seg+2)continue;for(const p of av.parts){if(segSeg(p0,d.p,p.a,p.b,_c1,_c2)<p.r){hit={av,pt:_c1.clone()};break}}if(hit)break}
     if(hit){if(hit.b){acidHit(hit.b.g,hit.b.root,hit.pt,.09);if(NET.mode!=='client')hitBot(hit.b,{dmg:1.8,dir,pt:null,blunt:true,imp:new V3()})}else{acidHit(hit.av.g,hit.av.g.root,hit.pt,.09);if(rnd()<.35)sendPvp(hit.av.id,4,dir.clone().multiplyScalar(.1),hit.pt,'acid')}
-      for(let k=0;k<3;k++)PG.spawn(hit.pt,randV(1.2).addScaledVector(dir,-.8),.25,new T.Color(.5,1,.2),.012,-1e3,9.8);if(rnd()<.3)sfx('sizzle',hit.pt,.35);DROPS.splice(i,1);continue}
-    const dw=rayWorld(p0,dir,seg+.02,.04);if(dw>=0){const wp=p0.clone().addScaledVector(dir,dw);if(rnd()<.45)decal(wp,dir.clone().negate().lerp(new V3(0,1,0),.3).normalize(),.07+rnd()*.08,new T.Color(.32,.95,.12));
-      for(let k=0;k<3;k++)PG.spawn(wp,randV(1.4).addScaledVector(dir,-1.2),.3,new T.Color(.45,1,.2),.01,-1e3,9.8);if(rnd()<.25)PV.spawn(wp,new V3(0,.4,0),1.2,new T.Color(.7,.85,.65),.1,-1e3,-.15);if(rnd()<.15)sfx('sizzle',wp,.25);breakCheckSeg(p0,wp,.02,4,dir);DROPS.splice(i,1);continue}
+      for(let k=0;k<3;k++)PB.spawn(hit.pt,randV(1.2).addScaledVector(dir,-.8),.35,new T.Color(.6,.62,.22),.008,GF(hit.pt.x,hit.pt.z)+.01,9.8);if(rnd()<.4)PV.spawn(hit.pt,new V3(0,.35,0),1.2,new T.Color(.82,.82,.78),.07,-1e3,-.15);if(rnd()<.3)sfx('sizzle',hit.pt,.35);DROPS.splice(i,1);continue}
+    const dw=rayWorld(p0,dir,seg+.02,.04);if(dw>=0){const wp=p0.clone().addScaledVector(dir,dw);if(rnd()<.45)decal(wp,dir.clone().negate().lerp(new V3(0,1,0),.3).normalize(),.07+rnd()*.08,new T.Color(.45,.48,.16));
+      for(let k=0;k<3;k++)PB.spawn(wp,randV(1.4).addScaledVector(dir,-1.2),.35,new T.Color(.6,.62,.22),.007,GF(wp.x,wp.z)+.01,9.8);if(rnd()<.25)PV.spawn(wp,new V3(0,.4,0),1.2,new T.Color(.8,.8,.76),.1,-1e3,-.15);if(rnd()<.15)sfx('sizzle',wp,.25);breakCheckSeg(p0,wp,.02,4,dir);DROPS.splice(i,1);continue}
     if(d.t>2.5)DROPS.splice(i,1)}
   dropMesh.count=Math.min(DROPMAX,DROPS.length);for(let i=0;i<dropMesh.count;i++){const d=DROPS[i];_adq.setFromUnitVectors(new V3(0,1,0),d.v.clone().normalize());_ads.set(1,1+Math.min(2.5,d.v.length()*.12),1);_adm.compose(d.p,_adq,_ads);dropMesh.setMatrixAt(i,_adm)}dropMesh.instanceMatrix.needsUpdate=true}
 /* the gun */
@@ -2869,17 +2872,17 @@ function acidGunTick(h,dt){const W=h.weps[12];if(!W)return;const S=acidState(h),
 /* final collapse: the body melts into a steaming pool with bones */
 const POOLMAT=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uT:ACIDT},vertexShader:`varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`uniform float uT;varying vec2 vU;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-  void main(){vec2 c=vU-.5;float r=length(c)*2.;float e=n(c*7.)*.25;if(r>1.-e)discard;float b=n(c*18.+vec2(uT*.6,uT*.4));vec3 col=mix(vec3(.25,.01,.02),vec3(.35,.9,.1),smoothstep(.55,.8,b))*(.6+.6*b);float bub=smoothstep(.93,.97,n(c*40.+uT));col+=bub*.4;gl_FragColor=vec4(col,.92*smoothstep(1.-e,.8-e,r));}`});
+  void main(){vec2 c=vU-.5;float r=length(c)*2.;float e=n(c*7.)*.25;if(r>1.-e)discard;float b=n(c*18.+vec2(uT*.6,uT*.4));vec3 col=mix(vec3(.16,.012,.012),vec3(.32,.03,.025),b);col=mix(col,vec3(.42,.3,.12),smoothstep(.6,.85,n(c*11.-uT*.05))*.55);col=mix(col,vec3(.55,.42,.18),smoothstep(.45,.2,r)*.0);float sp=pow(max(0.,n(c*26.+uT*.3)),6.)*1.4;col+=vec3(.5,.45,.4)*sp*(1.-r);float bub=smoothstep(.9,.97,n(c*46.+vec2(0.,uT*.8)))*smoothstep(1.,.3,r);col=mix(col,vec3(.8,.75,.62),bub*.8);gl_FragColor=vec4(col,.95*smoothstep(1.-e,.8-e,r));}`});
 const pools=[];
 function liquefy(goob,root,pos){if(goob.acid&&goob.acid.dead)return;if(goob.acid)goob.acid.dead=true;const gy=GF(pos.x,pos.z)+.012;
   const pool=new T.Mesh(new T.CircleGeometry(.9,24).rotateX(-Math.PI/2),POOLMAT);pool.position.set(pos.x,gy,pos.z);pool.scale.setScalar(.05);scene.add(pool);
-  const bones=new T.Group();const bm=new T.MeshStandardMaterial({color:0xd8d0bc,roughness:.6});const sk=new T.Mesh(new T.SphereGeometry(.09,10,8),bm);sk.scale.set(1,.85,1.1);sk.position.set(.1,.04,0);bones.add(sk);
+  const bones=new T.Group();const bm=new T.MeshStandardMaterial({color:0xb9a37e,roughness:.35});const sk=new T.Mesh(new T.SphereGeometry(.09,10,8),bm);sk.scale.set(1,.85,1.1);sk.position.set(.1,.04,0);bones.add(sk);
   for(let i=0;i<6;i++){const b=new T.Mesh(new T.CapsuleGeometry(.018,.18+rnd()*.12,3,6),bm);b.position.set((rnd()-.5)*.8,.02,(rnd()-.5)*.8);b.rotation.set(Math.PI/2,0,rnd()*6);bones.add(b)}
   for(let i=0;i<5;i++){const r=new T.Mesh(new T.TorusGeometry(.12,.012,4,10,Math.PI),bm);r.position.set(-.15+i*.04,.03,(rnd()-.5)*.1);r.rotation.set(-Math.PI/2,0,1.57);bones.add(r)}
   bones.position.set(pos.x,gy,pos.z);bones.scale.setScalar(.01);scene.add(bones);pools.push({pool,bones,root,t:0,pos:pos.clone()});sfx('sizzle',pos,1.2);sfx('squelch',pos,1)}
 function poolsTick(dt){for(let i=pools.length-1;i>=0;i--){const P_=pools[i];P_.t+=dt;const k=Math.min(1,P_.t/2);P_.pool.scale.setScalar(.05+k*.95);P_.bones.scale.setScalar(Math.min(1,P_.t/1.5));
     if(P_.root){P_.root.scale.y=Math.max(.02,1-P_.t/1.6);P_.root.scale.x=P_.root.scale.z=1+Math.min(.4,P_.t*.25);if(P_.t>1.6)P_.root.visible=false}
-    if(P_.t<14&&rnd()<dt*14)PV.spawn(P_.pos.clone().add(new V3((rnd()-.5)*1.2,0,(rnd()-.5)*1.2)),new V3(0,.4+rnd()*.3,0),2+rnd(),new T.Color(.72,.85,.7),.2+rnd()*.15,-1e3,-.12);
+    if(P_.t<14&&rnd()<dt*6)PV.spawn(P_.pos.clone().add(new V3((rnd()-.5)*1.2,0,(rnd()-.5)*1.2)),new V3(0,.3+rnd()*.25,0),2+rnd(),new T.Color(.62,.62,.6),.1+rnd()*.08,-1e3,-.12);
     if(P_.t>40){scene.remove(P_.pool);scene.remove(P_.bones);pools.splice(i,1)}}}
 
 function makePart(owner,name,N){const pu={...owner.u,uCurl:{value:0},uBr:{value:mk6()},uBl:{value:mk6()},uWd:{value:mk6()},uWdD:{value:mk6()}},sm_=skinMat(pu),g=new T.Group();
@@ -2890,7 +2893,7 @@ function makePart(owner,name,N){const pu={...owner.u,uCurl:{value:0},uBr:{value:
   p.setLOD=l=>{if(l===p.lvl)return;p.lvl=l;hi.visible=l<2;shell.visible=l===0;if(p.cards)p.cards.visible=l<2;lo.material=l<2?PROXY:sm_};p.setLOD(2);return p}
 function charU(fur){const F=FURS[fur%FURS.length];return{uFur:{value:new T.Color(F.f)},uSkin:{value:new T.Color(F.s)},uFlex:{value:0},uWet:{value:0},uSway:{value:new V3()},uFurLen:{value:.018},uAc:{value:[0,1,2,3,4,5].map(()=>new T.Vector4())},uAcD:{value:[0,0,0,0,0,0]},uRootInv:{value:new T.Matrix4()},uAcOn:{value:0}}}
 const _mk=new V3(),_fe=new V3();
-class Goob{constructor(fur,N=8){this.fur=fur;this.xs=[];this.bpm=80;this.hph=rnd()*6;this.pulse=0;this.stress=0;this.dead=false;GOOBS.add(this);this.u=charU(fur);this.cardMat=new T.MeshStandardMaterial({map:STRAND,alphaTest:.4,alphaToCoverage:true,side:T.DoubleSide,color:FURS[fur%FURS.length].f,roughness:.75});
+class Goob{constructor(fur,N=8){this.fur=fur;this.xs=[];this.bpm=80;this.hph=rnd()*6;this.pulse=0;this.stress=0;this.dead=false;GOOBS.add(this);this.u=charU(fur);this.cardMat=addAcidCards(new T.MeshStandardMaterial({map:STRAND,alphaTest:.4,alphaToCoverage:true,side:T.DoubleSide,color:FURS[fur%FURS.length].f,roughness:.75}),this.u);
     this.parts=[];this.root=new T.Group();const P=(n,par)=>{const p=makePart(this,n,N);par.add(p.g);this.parts.push(p);return p};
     P('torso',this.root);this.headG=new T.Group();this.headG.position.set(0,.62,.06);this.root.add(this.headG);const hp=P('head',this.headG);
     this.jawG=new T.Group();this.jawG.position.copy(JAWH);this.headG.add(this.jawG);P('jaw',this.jawG);this.browG=new T.Group();this.browG.position.copy(BROWP);this.headG.add(this.browG);P('brow',this.browG);
@@ -3398,6 +3401,9 @@ const decPool=new T.InstancedBufferAttribute(new Float32Array(DECN),1);decals.ge
   .replace('vAge=uTime-aBirth;','vAge=uTime-aBirth;if(aPool>0.){float gk=.15+.85*smoothstep(0.,aPool,vAge);transformed.xy*=gk;}');};decMat.needsUpdate=true}
 const DECP=[];const _decal0=decal;
 decal=function(p,n,size,col,wet=true){const i0=decI;_decal0(p,n,size,col,wet);if(decI!==i0){decPool.setX(i0,0);decPool.needsUpdate=true;DECP[i0]={x:p.x,y:p.y,z:p.z,t:simT,w:wet}}};
+function wallStreak(p,n,size){const x=new V3(0,1,0).cross(n);if(x.lengthSq()<.01)return;x.normalize();const y=new V3().crossVectors(n,x).normalize();const len=size*(1.5+rnd()*2.5),w=size*(.12+rnd()*.12);
+  const m=new T.Matrix4().makeBasis(x.multiplyScalar(w),y.multiplyScalar(len),n.clone());m.setPosition(p.x-y.x/len*0+n.x*.012,p.y-len*.5+n.y*.012,p.z+n.z*.012);const i=decI;decals.setMatrixAt(i,m);decals.setColorAt(i,bloodCol());decAge.setX(i,simT);decPool.setX(i,0);DECP[i]={x:p.x,y:p.y,z:p.z,t:simT,w:true};decI=(decI+1)%DECN;
+  decAge.needsUpdate=decPool.needsUpdate=decals.instanceMatrix.needsUpdate=decals.instanceColor.needsUpdate=true}
 function poolDecal(p,size,grow=4){const at=new V3(p.x,GF(p.x,p.z)+.004,p.z),i0=decI;decal(at,new V3(0,1,0),size,bloodCol());if(decI!==i0){decPool.setX(i0,grow);decPool.needsUpdate=true}}
 const _g2smB=new T.Matrix4(),_g2smX=new V3(),_g2smY=new V3(),_g2smZ=new V3(0,1,0);
 function smear(p,mv,w,len){_g2smY.set(mv.x,0,mv.z);if(_g2smY.lengthSq()<1e-6)return;_g2smY.normalize();_g2smX.crossVectors(_g2smY,_g2smZ);const y=GF(p.x,p.z)+.006;
