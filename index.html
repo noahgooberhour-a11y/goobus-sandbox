@@ -3062,9 +3062,9 @@ function drawWrist(){const g=wctx;g.clearRect(0,0,512,300);g.fillStyle='rgba(18,
     g.fillStyle='#fff3f6';g.font='600 28px Outfit,sans-serif';g.fillText('L: '+WEAPONS[hands[0].w].n,24,146);g.fillText('R: '+WEAPONS[hands[1].w].n,24,184);
   g.fillStyle='#9fd8ff';g.fillText(roomLine(),24,228);g.fillStyle='#cdb6c0';g.font='24px Outfit,sans-serif';g.fillText(`KOs ${KOs} · Y or B: menu`,24,270);wtex.needsUpdate=true}
 const hurtSph=new T.Mesh(new T.SphereGeometry(.3,16,12),new T.MeshBasicMaterial({color:0x9a0012,transparent:true,opacity:0,side:T.BackSide,depthTest:false}));hurtSph.renderOrder=999;camera.add(hurtSph);
-function hurtPlayer(d,dir,pt,kind){if(!P.alive||mode!=='xr'||!inGame)return;if(piloting)d=armourHit(d,dir,pt,kind);P.hp-=d;P.hurtT=1;P.regen=3;P.combat=4;P.vel.addScaledVector(dir,piloting?.5:4);P.vel.y+=piloting?.15:1.5;if(!piloting)releaseHands();sfx('hurt',null,.8);haptic(0,.8,80);haptic(1,.8,80);
+function hurtPlayer(d,dir,pt,kind){if(!P.alive||mode!=='xr'||!inGame)return;if(P.prot>0){sfx('tink',null,.4);return}if(piloting)d=armourHit(d,dir,pt,kind);P.hp-=d;P.hurtT=1;P.regen=3;P.combat=4;P.vel.addScaledVector(dir,piloting?.5:4);P.vel.y+=piloting?.15:1.5;if(!piloting)releaseHands();sfx('hurt',null,.8);haptic(0,.8,80);haptic(1,.8,80);
   if(P.hp<=0){bleed(camWorld().add(new V3(0,-.3,0)),dir,1);playerDeath(kind==='bullet'?'shot':'hurt',dir)}}
-function respawn(){if(piloting)exitMech(true);P.lost=[0,0];P.heldBy=null;for(const h of hands)grabEnd(h);rig.position.copy(MAP.spawn);rig.position.y=GF(MAP.spawn.x,MAP.spawn.z)+.05-FO();P.vel.set(0,0,0);P.hp=100;P.fuel=100;releaseHands();rh.length=0;for(const h of hands){h.hook=null;h.pos.copy(rig.position);h.last=null;h.vh.length=0}}
+function respawn(){P.prot=5;if(piloting)exitMech(true);P.lost=[0,0];P.heldBy=null;for(const h of hands)grabEnd(h);rig.position.copy(MAP.spawn);rig.position.y=GF(MAP.spawn.x,MAP.spawn.z)+.05-FO();P.vel.set(0,0,0);P.hp=100;P.fuel=100;releaseHands();rh.length=0;for(const h of hands){h.hook=null;h.pos.copy(rig.position);h.last=null;h.vh.length=0}}
 function releaseHands(){for(const h of hands){h.touch=false;if(h.last)h.last=null}}
 function haptic(i,v,ms){try{hands[i].src?.gamepad?.hapticActuators?.[0]?.pulse(v,ms)}catch(e){}}
 function gravAt(p){for(const b of bubbles)if(b.pos.distanceToSquared(p)<b.r*b.r)return 1.4;return 9.81}
@@ -3672,7 +3672,16 @@ const shotTimes=[];
   // half a face: a deep burn on one side of the head (the head sits ~.62 up the body)
   const face=A.spots.filter(s=>s.p.y>.5&&s.d>1.15);if(face.some(s=>Math.abs(s.p.x)>.035)&&face.filter(s=>s.p.x>.02).length*face.filter(s=>s.p.x<-.02).length===0)unlock('two_face')}}
 let achT=0,airT=0;
-function achTick(dt){toastTick(dt);deathTick(dt);for(const h of hands)revolverSpin(h,dt);
+/* spawn protection: 5 s of no damage after every spawn, shown as a blue shimmer and a countdown */
+const protM=new T.Mesh(new T.SphereGeometry(.24,24,16),new T.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,side:T.BackSide,blending:T.AdditiveBlending,uniforms:{uA:{value:0},uT:{value:0}},
+  vertexShader:`varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform float uA,uT;varying vec3 vD;void main(){float e=smoothstep(.9,.35,-vD.z);float w=.6+.4*sin(vD.y*40.+uT*6.)*sin(vD.x*30.-uT*4.);gl_FragColor=vec4(vec3(.3,.75,1.)*e*w*uA,1.);}`}));protM.renderOrder=997;protM.visible=false;camera.add(protM);
+const PRC=document.createElement('canvas');PRC.width=256;PRC.height=64;const prx=PRC.getContext('2d');const prt=new T.CanvasTexture(PRC);prt.colorSpace=T.SRGBColorSpace;
+const protL=new T.Mesh(new T.PlaneGeometry(.16,.04),new T.MeshBasicMaterial({map:prt,transparent:true,depthTest:false}));protL.renderOrder=1000;protL.position.set(0,.1,-.55);protL.visible=false;camera.add(protL);let protShown=-1;
+function protTick(dt){if(!(P.prot>0)||!inGame||mode!=='xr'){protM.visible=protL.visible=false;return}P.prot-=dt;const k=Math.min(1,P.prot);protM.visible=protL.visible=P.prot>0;protM.material.uniforms.uA.value=.35*k;protM.material.uniforms.uT.value=simT;
+  const s=Math.ceil(P.prot);if(s!==protShown){protShown=s;prx.clearRect(0,0,256,64);prx.fillStyle='rgba(10,30,50,.75)';prx.beginPath();prx.roundRect(0,0,256,64,20);prx.fill();prx.fillStyle='#9fd8ff';prx.font='700 26px Outfit,system-ui,sans-serif';prx.textAlign='center';prx.textBaseline='middle';prx.fillText('Spawn protection '+s,128,34);prt.needsUpdate=true}
+  if(P.prot<=0)sfx('ping',null,.4)}
+function achTick(dt){protTick(dt);toastTick(dt);deathTick(dt);for(const h of hands)revolverSpin(h,dt);
   if(achSaveT>0){achSaveT-=dt;if(achSaveT<=0)achSave()}
   achT-=dt;if(achT>0)return;achT=.2;if(!inGame)return;
   if(S.map==='snow')unlock('snow');if(NET.players.size>0)unlock('social');
