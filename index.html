@@ -1351,8 +1351,37 @@ function xmasTick(){const e8=.22;if(!wasSnow){xnext=AC.currentTime+.1;xstep=0;wa
     if(u%4===0){const r=JB.roots[(u/8|0)%16];const f=65.4*Math.pow(2,r/12);osc(musicBus,t,.35,'triangle',f,f,.5);osc(musicBus,t,.2,'sine',f*2,f*2,.12)}
     if(u%8===4){const r=JB.roots[(u/8|0)%16];for(const k of[4,7])osc(musicBus,t,.25,'triangle',261.6*Math.pow(2,(r+k)/12),261.6*Math.pow(2,(r+k)/12),.05)}
     xnext+=e8;xstep++}}
+/* Aero Meadow: original sunny bossa nova loop, 110 BPM (nylon guitar comping, marimba lead, glass bells, pizzicato, brushes and shaker) */
+const AERO_SONG=(()=>{const mel=[[0,76,3],[3,79,3],[6,83,2],[8,81,2],[10,79,2],[12,76,4],[16,81,3],[19,79,3],[22,76,2],[24,72,4],[28,74,2],[30,76,2],
+  [32,77,3],[35,81,3],[38,84,2],[40,81,2],[42,77,2],[44,76,2],[46,74,2],[48,71,2],[50,74,2],[52,77,2],[54,79,2],[56,81,3],[59,79,5],
+  [64,79,3],[67,83,3],[70,86,2],[72,83,2],[74,79,2],[76,76,4],[80,76,2],[82,79,2],[84,85,2],[86,81,2],[88,79,3],[91,76,5],
+  [96,77,2],[98,81,2],[100,86,3],[103,84,3],[106,81,2],[108,77,4],[112,79,2],[114,77,2],[116,74,2],[118,71,2],[120,72,6],[126,74,2]];
+  const M=new Map();for(const n of mel)M.set(n[0],n);
+  const ch=[[48,[64,67,71,74]],[45,[60,64,67,71]],[50,[60,65,69,72]],[43,[59,62,65,69]],[52,[62,67,71,74]],[45,[61,64,67,71]],[50,[60,65,69,72]],[43,[59,62,65,69]]];
+  return{M,ch,len:128}})();
+const mf=m=>440*Math.pow(2,(m-69)/12);
+function mPluck(t,f,v,dec,type,cut){const o=AC.createOscillator();o.type=type||'triangle';o.frequency.value=f;const fl=AC.createBiquadFilter();fl.type='lowpass';fl.frequency.setValueAtTime(cut||2600,t);fl.frequency.exponentialRampToValueAtTime(Math.max(200,(cut||2600)*.25),t+dec);
+  const a=AC.createGain();a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.006);a.gain.exponentialRampToValueAtTime(.0005,t+dec);o.connect(fl).connect(a).connect(musicBus);o.start(t);o.stop(t+dec+.05)}
+function mMarimba(t,f,v){for(const[k,g,d]of[[1,1,.45],[4,.28,.07],[10,.06,.025]]){const o=AC.createOscillator();o.type='sine';o.frequency.value=f*k;const a=AC.createGain();a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v*g,t+.004);a.gain.exponentialRampToValueAtTime(.0005,t+d);o.connect(a).connect(musicBus);o.start(t);o.stop(t+d+.05)}}
+let astep=0,anext=0,wasAero=false;
+function aeroMusicTick(){const s16=60/110/4;if(!wasAero){anext=AC.currentTime+.1;astep=0;wasAero=true}
+  while(anext<AC.currentTime+.15){const t=anext,u=astep%AERO_SONG.len,bar=u>>4,s=u&15,[root,voice]=AERO_SONG.ch[bar],sw=(s%2?s16*.12:0),tt=t+sw;
+    // nylon guitar: thumb bass on 1 and 3, syncopated bossa chord comping
+    if(s===0)mPluck(tt,mf(root),.32,.7,'triangle',900);if(s===8)mPluck(tt,mf(root+7),.26,.6,'triangle',900);
+    const comp=bar%2===0?[0,3,6,10,12]:[2,6,9,12];if(comp.includes(s))voice.forEach((m,i)=>mPluck(tt+i*.008,mf(m),.07,.42,'triangle',2400));
+    // marimba lead
+    const n=AERO_SONG.M.get(u);if(n)mMarimba(tt,mf(n[1]),.16);
+    // pizzicato plucks on the off-beats
+    if(s===4||s===12)mPluck(tt,mf(voice[(bar+s/4)%4]+12),.05,.18,'sawtooth',1500);
+    // glassy bells every two bars
+    if(s===0&&bar%2===0)bell(tt,mf(voice[3]+24),.1);if(s===14&&bar%4===3)bell(tt,mf(voice[2]+24),.07);
+    // brushes, shaker, rim click, soft kick
+    nz(musicBus,tt,.045,'highpass',7200,s%4===2?.07:.035,1.2);
+    if((bar%2===0?[3,6,10,13]:[2,6,10]).includes(s))nz(musicBus,tt,.03,'bandpass',2400,.12,4);
+    if(s===0||s===8)osc(musicBus,tt,.18,'sine',95,45,.35);if(s===4||s===12)nz(musicBus,tt,.14,'bandpass',3000,.05,.7,1400);
+    anext+=s16;astep++}}
 function startMusic(){nextNote=AC.currentTime+.1;musicTimer=setInterval(()=>{if(!AC)return;const spb=60/122/4;
-  if(S.map==='snow'&&mode==='xr'){xmasTick();nextNote=AC.currentTime+.05;return}wasSnow=false;
+  if(S.map==='snow'&&mode==='xr'){xmasTick();nextNote=AC.currentTime+.05;return}wasSnow=false;if(S.map==='aero'&&mode==='xr'){aeroMusicTick();nextNote=AC.currentTime+.05;return}wasAero=false;
   while(nextNote<AC.currentTime+.12){const t=nextNote,s=step16%16,I=musicI;
     if(s%4===0){osc(musicBus,t,.25,'sine',140,40,.9);}
     if(s%2===1||I>.5)nz(musicBus,t,.04,'highpass',7000,.12+.25*I);
