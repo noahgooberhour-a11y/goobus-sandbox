@@ -2315,7 +2315,7 @@ const MHOOKDATA={q:7.2378248e-06,p:GBDATA(9),i:GBDATA(10)};
 /* Meat hook: heavy iron hook on a 4 m verlet rope. Swing it, gouge it in, tug hard to tear a chunk out. */
 let MHG=null;function mhookGeo(){if(MHG)return MHG;const D=MHOOKDATA,b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer,Pq=new Int16Array(b(D.p)),I=new Uint16Array(b(D.i)),pos=new Float32Array(Pq.length);
   for(let i=0;i<Pq.length;i++)pos[i]=Pq[i]*D.q;const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(I,1));g.computeVertexNormals();return MHG=g}
-const MH_N=17,MH_SEG=.25,MH_TIP=new V3(-.063,-.158,0),MHMAT=new T.MeshStandardMaterial({color:0x3b3532,metalness:.9,roughness:.5}),MHROPE=new T.MeshStandardMaterial({color:0x6b5a40,roughness:.9});
+const MH_N=17,MH_SEG=.12,MH_TIP=new V3(-.063,-.158,0),MHMAT=new T.MeshStandardMaterial({color:0x3b3532,metalness:.9,roughness:.5}),MHROPE=new T.MeshStandardMaterial({color:0x6b5a40,roughness:.9});
 const CHUNKMAT=new T.MeshPhysicalMaterial({color:0x7a0d12,roughness:.35,clearcoat:.6,clearcoatRoughness:.3,sheen:.4,sheenColor:new T.Color(.9,.3,.3)});
 function makeMeatGrip(){const g=new T.Group(),wood=new T.MeshStandardMaterial({color:0x4a3221,roughness:.8});const hd=mk(new T.CylinderGeometry(.02,.022,.15,10).rotateX(Math.PI/2),wood);hd.position.z=.02;g.add(hd);
   const coil=mk(new T.TorusGeometry(.05,.012,6,18),MHROPE);coil.rotation.y=Math.PI/2;coil.position.set(0,-.03,.06);g.add(coil);return g}
@@ -2331,14 +2331,14 @@ function meatTick(h,dt){const M=h.meat;if(!M)return;const on=h.w===10&&!P.lost[h
   M.cool-=dt;M.chunkT-=dt;M.chunk.visible=M.chunkT>0;
   // reel in while the trigger is held, let it out again on release
   M.seg=h.trig>.5?Math.max(.05,M.seg-dt*.35):Math.min(MH_SEG,M.seg+dt*.5);
-  const L=MH_N-1,sub=3,sdt=Math.min(dt,.033)/sub,g=gravAt(h.meat.x[MH_N-1]);
+  const L=MH_N-1,sub=3,sdt=Math.min(dt,.033)/sub,MDN=Math.exp(-1.2*sdt),MDE=Math.exp(-.25*sdt),MGF=1-Math.exp(-8*sdt),g=gravAt(h.meat.x[MH_N-1]);
   if(M.stuck){const b=M.stuck.b;if(!b.alive||!bots.includes(b)||(M.stuck.t+=dt)>12)M.stuck=null}
   for(let s=0;s<sub;s++){M.x[0].copy(grip);M.px[0].copy(grip);
-    {const hv=h.vel.length();if(hv>1.5){const f=Math.min(.5,(hv-1.5)*.12);for(let i=MH_N-4;i<MH_N;i++)M.px[i].addScaledVector(h.vel,-sdt*f*(i/(MH_N-1)))}}for(let i=1;i<MH_N;i++){const x=M.x[i],p=M.px[i];_mv.subVectors(x,p).multiplyScalar(i===L?.999:.99);p.copy(x);x.add(_mv);x.y-=g*sdt*sdt}
+    {const hv=h.vel.length();if(hv>1.5){const f=Math.min(.5,(hv-1.5)*.12);for(let i=MH_N-4;i<MH_N;i++)M.px[i].addScaledVector(h.vel,-sdt*f*(i/(MH_N-1)))}}for(let i=1;i<MH_N;i++){const x=M.x[i],p=M.px[i];_mv.subVectors(x,p).multiplyScalar(i===L?MDE:MDN);p.copy(x);x.add(_mv);x.y-=g*sdt*sdt}
     if(M.stuck){M.x[L].copy(M.stuck.b.root.localToWorld(_mt.copy(M.stuck.loc)));M.px[L].copy(M.x[L])}
     for(let it=0;it<10;it++)for(let i=0;i<L;i++){const a=M.x[i],c=M.x[i+1];_mv.subVectors(c,a);const d=_mv.length();if(d<=M.seg||d<1e-6)continue;
       const wa=i===0?0:1/.15,wc=i+1===L?(M.stuck?0:1/2.2):1/.15,ws=wa+wc;if(ws===0)continue;_mv.multiplyScalar((d-M.seg)/d/ws);a.addScaledVector(_mv,wa);c.addScaledVector(_mv,-wc)}
-    for(let i=1;i<MH_N;i++){const x=M.x[i],gy=GF(x.x,x.z)+.03;if(x.y<gy){x.y=gy;const p=M.px[i];p.x+=(x.x-p.x)*.35;p.z+=(x.z-p.z)*.35}}}
+    for(let i=1;i<MH_N;i++){const x=M.x[i],gy=GF(x.x,x.z)+.03;if(x.y<gy){x.y=gy;const p=M.px[i];p.x+=(x.x-p.x)*MGF;p.z+=(x.z-p.z)*MGF}}}
   // rope instances
   for(let i=0;i<L;i++){const a=M.x[i],c=M.x[i+1];_mo.position.copy(a);_mo.lookAt(c);_mo.scale.set(.007,.007,Math.max(.001,a.distanceTo(c)));_mo.updateMatrix();M.rope.setMatrixAt(i,_mo.matrix)}
   M.rope.instanceMatrix.needsUpdate=true;M.rope.visible=true;
@@ -3059,7 +3059,7 @@ function releaseHands(){for(const h of hands){h.touch=false;if(h.last)h.last=nul
 function haptic(i,v,ms){try{hands[i].src?.gamepad?.hapticActuators?.[0]?.pulse(v,ms)}catch(e){}}
 function gravAt(p){for(const b of bubbles)if(b.pos.distanceToSquared(p)<b.r*b.r)return 1.4;return 9.81}
 const _cw=new V3();function camWorld(){return _cw.copy(camera.position).applyMatrix4(rig.matrixWorld).clone()}
-const BODY_DROP=.3;const FO=()=>Math.max(0,camera.position.y-(BODY_DROP+.45)*P.S);
+const BODY_DROP=.5;const FO=()=>Math.max(0,camera.position.y-(BODY_DROP+.45)*P.S);
 function playerBody(){return new V3(camera.position.x,0,camera.position.z).applyMatrix4(rig.matrixWorld).setY(camWorld().y-BODY_DROP*P.S)}
 
 /* =====================================================================
@@ -3265,7 +3265,7 @@ function gtCast(from,to,r,out,n,single){if(!sweep(from,to,r,out,n)){return false
   const left=_gl5.subVectors(to,out);left.addScaledVector(n,-left.dot(n)).multiplyScalar(slip);
   if(left.lengthSq()>1e-10){_gl6.copy(out).add(left);if(!penetrates(_gl6,r*.995))out.copy(_gl6)}return true}const _t=new V3(),_o=new V3(),_d=new V3(),_n=new V3(),_f=new V3(),_rp=new V3();
 function step(dt,a){simT+=dt;rig.updateMatrixWorld();_rp.copy(rig.position);
-  const anyPrev=hands[0].touch||hands[1].touch;P.grounded=false;
+  const hooked=hands.some(h=>h.hook);const anyPrev=!hooked&&(hands[0].touch||hands[1].touch);P.grounded=false;
   if(!anyPrev){P.vel.y-=gravAt(rig.position)*dt;rig.position.addScaledVector(P.vel,dt)}
   for(const h of hands){if(false){_f.set(0,0,-1).applyQuaternion(h.quat);P.vel.addScaledVector(_f,(piloting?40:22)*dt);P.fuel=Math.max(0,P.fuel-(piloting?25:40)*dt);h.thrusting=true}else h.thrusting=false;
     if(h.hook&&!anyPrev){const dd=_d.subVectors(h.hook,h.pos),L=dd.length();if(L>h.ropeLen){dd.divideScalar(L);P.vel.addScaledVector(dd,(L-h.ropeLen)*45*dt);const vrr=P.vel.dot(dd);if(vrr<0)P.vel.addScaledVector(dd,-vrr*.9)}if(!h.swing)h.ropeLen=Math.max(1.2,h.ropeLen-5*dt);else if(h.trig>.9)h.ropeLen=Math.max(1.5,h.ropeLen-2.5*dt)}}
@@ -3281,14 +3281,14 @@ function step(dt,a){simT+=dt;rig.updateMatrixWorld();_rp.copy(rig.position);
   for(const h of hands){h.quat.copy(rig.quaternion).multiply(h.qLoc);if(!h.last){h.last=cur(h.i)}}
   // first pass: does each hand hit something on its way from where it was?
   for(const h of hands){if(P.lost[h.i])continue;const c=cur(h.i),dist=_gl3.subVectors(c,h.last);dist.y-=GN;
-    if(gtCast(h.last,_gl4.copy(h.last).add(dist),HR,_f,h.n,true)){first[h.i].copy(h.touch?h.last:_f).sub(c);P.vel.set(0,0,0);col[h.i]=true}}
+    if(!hooked&&gtCast(h.last,_gl4.copy(h.last).add(dist),HR,_f,h.n,true)){first[h.i].copy(h.touch?h.last:_f).sub(c);P.vel.set(0,0,0);col[h.i]=true}}
   const both=(col[0]||hands[0].touch)&&(col[1]||hands[1].touch);
   const mv=both?first[0].clone().add(first[1]).multiplyScalar(.5):first[0].clone().add(first[1]);
   // the head may not pass through anything
   if(mv.lengthSq()>0){if(gtCast(head,_gl4.copy(head).add(mv),.15*S_,_f,_n,false))mv.subVectors(_f,head);rig.position.add(mv);rig.updateMatrixWorld()}
   // second pass: final hand positions after the body moved
   for(const h of hands){if(P.lost[h.i]){h.touch=false;h.pos.copy(cur(h.i));h.last.copy(h.pos);continue}const c=cur(h.i);
-    if(gtCast(h.last,c,HR,_f,h.n,!both)){h.last.copy(_f);col[h.i]=true}else h.last.copy(c);
+    if(gtCast(h.last,c,HR,_f,h.n,!both)){h.last.copy(_f);col[h.i]=!hooked}else h.last.copy(c);
     // unstick a hand that is pulled too far from where it is stuck
     if(col[h.i]&&c.distanceTo(h.last)>UNSTICK){h.last.copy(c);col[h.i]=false}
     const wasT=h.touch;h.touch=col[h.i];
