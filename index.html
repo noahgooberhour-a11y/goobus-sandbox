@@ -2791,7 +2791,12 @@ function casingsTick(dt){for(let i=casings.length-1;i>=0;i--){const c=casings[i]
     if(c.t>25){scene.remove(c.m);casings.splice(i,1)}}if(casings.length>60){const c=casings.shift();scene.remove(c.m)}}
 /* per frame: cylinder spin, crane swing, hammer, recoil springs, auto-eject when tilted up */
 function revolverTick(h,dt){const W=h.weps[11];if(!W||!W.rv)return;const R=W.rv,s=rvState(h);
-  s.ang+=(s.angT-s.ang)*Math.min(1,dt*28);R.cyl.rotation.z=s.ang;s.open+=(s.openT-s.open)*Math.min(1,dt*14);R.crane.rotation.z=s.open*Math.PI/2;
+  {const o=hands[1-h.i];if(h.w===11&&mode==='xr'&&!o.carry){R.cyl.updateWorldMatrix(true,false);const cp=R.cyl.getWorldPosition(new V3());const d=o.pos.distanceTo(cp);
+      if(d<.11&&o.vel.length()>.8){const ax=new V3(0,0,1).transformDirection(R.cyl.matrixWorld),r=new V3().subVectors(o.pos,cp),tv=new V3().crossVectors(ax,r).normalize();const push=o.vel.dot(tv)*(s.open>.5?32:14);
+        if(Math.abs(push)>Math.abs(s.spinV||0)){s.spinV=clamp(push,-60,60);if(!s.spinning)unlock('spinner');s.spinning=true;haptic(o.i,.3,15)}}}}
+  if(s.spinning){s.spinV*=Math.exp(-dt*(s.open>.5?.9:2.2));s.ang+=s.spinV*dt;s.angT=s.ang;s.tickA=(s.tickA||0)+Math.abs(s.spinV*dt);if(s.tickA>Math.PI/3){s.tickA=0;sfx('click',h.pos,.18+Math.min(.3,Math.abs(s.spinV)*.01))}
+    if(Math.abs(s.spinV)<1.2){s.spinning=false;s.spinV=0;const k=Math.round(-s.ang/(Math.PI/3));s.angT=-k*Math.PI/3;s.act=((k%6)+6)%6;sfx('clack',h.pos,.4);haptic(h.i,.3,15)}}
+  else s.ang+=(s.angT-s.ang)*Math.min(1,dt*28);R.cyl.rotation.z=s.ang;s.open+=(s.openT-s.open)*Math.min(1,dt*14);R.crane.rotation.z=s.open*Math.PI/2;
   const tr=h.w===11?(h.trig||0):0;R.trg.rotation.x=-tr*.35;s.hamA+=((s.open>.05?0:tr)*-.75-s.hamA)*Math.min(1,dt*30);R.ham.rotation.x=s.hamA;
   const n=Math.ceil(dt/.004);for(let i=0;i<n;i++){const d=dt/n;s.flv+=(-s.fl*420-s.flv*26)*d;s.fl+=s.flv*d;s.kzv+=(-s.kz*700-s.kzv*38)*d;s.kz+=s.kzv*d}s.fl=clamp(s.fl,-.2,.85);s.kz=clamp(s.kz,-.02,.08);
   R.rv.rotation.x=COLT_PITCH+s.fl;R.rv.position.z=s.kz;R.rv.rotation.y=s.fl*.08*(h.side);
@@ -2805,7 +2810,7 @@ function revolverAction(h,press,stPress){const W=h.weps[11],R=W.rv,s=rvState(h);
   if(!press)return;
   if(s.openT)return;
   if(s.open>.1)return;
-  const c=s.act;if(s.ch[c]==='L'){revolverFire(h,R,s);s.ch[c]='S'}else{sfx('click',h.pos,.8);haptic(h.i,.35,15);s.hamA=-.75}
+  if(s.spinning)return;const c=s.act;if(s.ch[c]==='L'){revolverFire(h,R,s);s.ch[c]='S'}else{sfx('click',h.pos,.8);haptic(h.i,.35,15);s.hamA=-.75}
   s.act=(s.act+1)%6;s.angT-=Math.PI/3}
 function revolverFire(h,R,s){R.rv.updateWorldMatrix(true,true);const o=R.muz.getWorldPosition(new V3()),dir=new V3(0,0,-1).applyQuaternion(R.rv.getWorldQuaternion(new T.Quaternion())).normalize();
   s.flv=Math.max(s.flv,0)+15+rnd()*3;s.kzv=Math.max(s.kzv,0)+2.2;s.flashT=.045;haptic(h.i,1,55);setTimeout(()=>haptic(h.i,.45,40),60);sfx('shot',o,1.2);P.combat=4;fxLight.position.copy(o);fxLight.color.set(0xffc070);fxI=Math.max(fxI,16);fxT=Math.max(fxT,.06);fxDur=.06;
@@ -3367,7 +3372,7 @@ function boneRay(o,dir,max){let best=null;const all=[...bots.filter(b=>b.alive).
   for(const t of all)for(const p of t.parts){_c2.copy(o).addScaledVector(dir,max);const d=segSeg(o,_c2,p.a,p.b,_c1,_m3.clone());if(d<p.r){const tt=_c1.distanceTo(o);if(!best||tt<best.t)best={...t,p,t:tt,pt:_c1.clone()}}}return best}
 function actions(dt){if(menu.open)return;for(const h of hands){if(h.gr||P.lost[h.i])continue;const w=WEAPONS[h.w],fwd=new V3(0,0,-1).applyQuaternion(h.quat),o=h.pos.clone().addScaledVector(fwd,.12),press=h.trig&&!h.ptrig,rel=!h.trig&&h.ptrig;h.cool-=dt;
     if(w.act==='saber'&&press)saberToggle(h);
-    if(w.act==='revolver'){revolverAction(h,press,h.st&&!h.pstR)}h.pstR=h.st;
+    if(w.act==='revolver'){revolverAction(h,press,h.b&&!h.pbR)}h.pbR=h.b;
     if(w.act==='pulse'){const G=h.gn;if(rel&&G){if(G.charge>0&&!G.over&&h.cool<=0)firePulse(h,Math.max(.3,G.charge),o,fwd);G.charge=0}}
     if(w.act==='grapple'){if(press){const hb=boneRay(o,fwd,40),dw=rayWorld(o,fwd,45,.25);sfx('hook',o);
         if(hb&&(dw<0||hb.t<dw)){_b1.subVectors(h.pos,hb.pt).normalize();if(hb.b)hitBot(hb.b,{dmg:12,dir:fwd,imp:_b1.clone().multiplyScalar(14).add(new V3(0,3,0)),pt:hb.pt});else{hb.av.g.mark('blood',hb.pt,1);sendPvp(hb.av.id,12,_b1.clone().multiplyScalar(3))}
@@ -3596,7 +3601,8 @@ let wDripT=0;function weaponDrip(dt){wDripT-=dt;if(wDripT>0||S.gore===2)return;w
 const ACH=[
  ['first_blood','First Blood','Draw blood for the first time'],
  ['two_face','Two Face','Burn half of a face off with acid'],
- ['roulette','Russian Roulette','Shoot yourself with the revolver'],
+ ['roulette','I Regret Nothing','Shoot yourself with the revolver'],
+ ['spinner','Spin the Wheel','Spin the revolver cylinder with your other hand'],
  ['gunslinger','Gunslinger','Spin the revolver on one finger'],
  ['quickdraw','Quick Draw','Fire 6 revolver shots in 3 seconds'],
  ['headpopper','Head Popper','Burst a head with a revolver shot'],
@@ -3642,16 +3648,16 @@ function unlock(id){if(ACHS.got[id])return;const a=ACH.find(x=>x[0]===id);if(!a)
 function toastTick(dt){if(toastT>0){toastT-=dt;const k=Math.min(1,toastT*3,(3.2-toastT)*4);toast.material.opacity=k;if(toastT<=0)toast.visible=false;return}
   const a=toastQ.shift();if(!a)return;drawToast(a);toast.visible=true;toastT=3.2;sfx('bell',null,.7);haptic(0,.4,40);haptic(1,.4,40)}
 // list of every achievement, hung under the menu
-const AC2=document.createElement('canvas');AC2.width=1024;AC2.height=620;const ac2=AC2.getContext('2d');const atex=new T.CanvasTexture(AC2);atex.colorSpace=T.SRGBColorSpace;atex.anisotropy=ANISO;
-const achPanel=new T.Mesh(new T.PlaneGeometry(1.15,1.15*620/1024),new T.MeshBasicMaterial({map:atex,transparent:true}));achPanel.visible=false;scene.add(achPanel);
-function drawAchList(){const g=ac2;g.clearRect(0,0,1024,620);g.fillStyle='rgba(22,14,21,.94)';g.beginPath();g.roundRect(0,0,1024,620,34);g.fill();
+const AC2=document.createElement('canvas');AC2.width=1024;AC2.height=680;const ac2=AC2.getContext('2d');const atex=new T.CanvasTexture(AC2);atex.colorSpace=T.SRGBColorSpace;atex.anisotropy=ANISO;
+const achPanel=new T.Mesh(new T.PlaneGeometry(1.15,1.15*680/1024),new T.MeshBasicMaterial({map:atex,transparent:true}));achPanel.visible=false;scene.add(achPanel);
+function drawAchList(){const g=ac2;g.clearRect(0,0,1024,680);g.fillStyle='rgba(22,14,21,.94)';g.beginPath();g.roundRect(0,0,1024,680,34);g.fill();
   const n=ACH.filter(a=>ACHS.got[a[0]]).length;g.fillStyle='#fff3f6';g.font='800 34px Outfit,system-ui,sans-serif';g.textAlign='left';g.textBaseline='alphabetic';g.fillText('Achievements',36,52);
   g.fillStyle='#ffd24a';g.font='700 26px Outfit,system-ui,sans-serif';g.textAlign='right';g.fillText(n+' / '+ACH.length,988,52);
   ACH.forEach((a,i)=>{const col=i%3,row=i/3|0,x=28+col*328,y=72+row*48,got=!!ACHS.got[a[0]];g.fillStyle=got?'rgba(255,210,74,.16)':'rgba(255,255,255,.06)';g.beginPath();g.roundRect(x,y,314,42,10);g.fill();
     g.fillStyle=got?'#ffd24a':'rgba(255,255,255,.25)';g.beginPath();g.arc(x+21,y+21,11,0,7);g.fill();if(got){g.fillStyle='#2a1a06';g.font='800 16px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText('✓',x+21,y+22)}
     g.textAlign='left';g.textBaseline='alphabetic';g.fillStyle=got?'#fff3f6':'#a8939c';g.font='700 18px Outfit,system-ui,sans-serif';g.fillText(a[1],x+40,y+19);g.fillStyle=got?'#cdb6c0':'#7f6d75';g.font='400 13px Outfit,system-ui,sans-serif';g.fillText(a[2],x+40,y+36)});
   atex.needsUpdate=true}
-{const o0=openMenu;openMenu=function(pg){o0(pg);panel.position.y+=.1;panel.updateMatrixWorld();achPanel.quaternion.copy(panel.quaternion);achPanel.position.copy(panel.position).add(new V3(0,-(1.17/2+.02+1.15*620/1024/2),0));achPanel.visible=true;drawAchList()}}
+{const o0=openMenu;openMenu=function(pg){o0(pg);panel.position.y+=.1;panel.updateMatrixWorld();achPanel.quaternion.copy(panel.quaternion);achPanel.position.copy(panel.position).add(new V3(0,-(1.17/2+.02+1.15*680/1024/2),0));achPanel.visible=true;drawAchList()}}
 {const c0=closeMenu;closeMenu=function(){c0();achPanel.visible=false}}
 
 // ---- player deaths: your body goes limp where you fell, then you respawn
