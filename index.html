@@ -3418,7 +3418,7 @@ function drawArms(){const cw=camWorld(),cy=Math.atan2(-camera.matrixWorld.elemen
     for(const p of arm.parts)for(const v of p.u.uBl.value)v.w=Math.max(0,v.w-.0005)}}
 /* level of detail: hi-res + fur shells only for the closest few characters */
 function updateLOD(){const c=camWorld(),list=[];for(const b of bots)list.push([b.g,b.root.position.distanceTo(c)]);for(const av of avatars())list.push([av.g,av.body.distanceTo(c)]);
-  list.sort((a,b)=>a[1]-b[1]);list.forEach(([g,d],i)=>g.lod(d<13?1:2))}
+  list.sort((a,b)=>a[1]-b[1]);list.forEach(([g,d],i)=>g.lod(d<3.5?1:2))}
 
 /* =====================================================================
    MAIN LOOP
@@ -3680,7 +3680,7 @@ function deathTick(dt){if(deathT<=0)return;deathT-=dt;P.hurtT=Math.max(P.hurtT,M
 
 // ---- revolver spin on the index finger (hold grip, not the trigger)
 const _spQ=new T.Quaternion(),_spA=new V3(),_spP=new V3();
-function revolverSpin(h,dt){const W=h.weps[11];if(!W||!W.userData.fit)return;const f=W.userData.fit;const want=h.w===11&&h.grip>.5&&!h.trig&&!menu.open&&!P.lost[h.i];
+function revolverSpin(h,dt){const W=h.weps[11];if(!W||!W.userData.fit)return;const f=W.userData.fit;const want=h.w===11&&h.grip>.5&&!h.trig&&!menu.open&&!P.lost[h.i]&&!h.rrGun;
   h.spinV=lerp(h.spinV||0,want?22:0,1-Math.exp(-dt*(want?5:3)));h.spinA=(h.spinA||0)+h.spinV*dt;
   if(!want&&h.spinV<4){const tgt=Math.ceil(h.spinA/(Math.PI*2)-.05)*Math.PI*2;h.spinA=lerp(h.spinA,tgt,1-Math.exp(-dt*14));if(Math.abs(h.spinA-tgt)<.01){h.spinA=0;h.spinN=0}}
   h.spinning=want||Math.abs(h.spinA%(Math.PI*2))>.02;
@@ -3892,7 +3892,7 @@ function rrLoadModels(cb){if(RRM.ready){cb&&cb();return}if(RRLOADING){RRM.cbs=(R
       if(++n===3){RRM.ready=true;RRM.cbs.forEach(f=>f());RRM.cbs=[]}},e=>console.warn('rr model',k,e))}}
 function rrModel(k,h){const M=RRM[k];const g=M.g.clone(true);g.scale.setScalar(h/M.size.y);return g}
 const RRITEMS={peek:['PEEK',0x5fd3ff],pass:['PASS',0xffd24a],shield:['SHIELD',0x7cff7a],dbl:['x2',0xff6a6a]};
-let RRG=null,RRV=null;const myId=()=>NET.peer?NET.peer.id:'me';
+let RRG=null,RRV=null;const myId=()=>NET.mode!=='solo'&&NET.peer&&NET.peer.id?NET.peer.id:'me';
 function buildRoulette(){R=rng(5);GF=()=>0;WATER=-99;ENVU.uWater.value=-99;
   MAP={name:'Roulette Room',spawn:new V3(0,0,3),yaw:0,focus:new V3(0,1,0),orbit:3.2};
   setEnv({top:0x000000,hor:0x000000,sunDir:new V3(0,1,0),sunC:0x000000,cloud:0,cloudC:0x000000,fog:0x000000,fogD:.2,sunI:0,hemiS:0x000000,hemiG:0x000000,hemiI:0,exp:1.15,envI:0});sun.castShadow=false;
@@ -3961,7 +3961,7 @@ function rrHostTick(dt){if(!RRG)return;if(!RRG.botsMade){RRG.botsMade=1;rrBots()
   rrBcT-=dt;if(rrBcT<=0){rrBcT=1;if(NET.mode==='host')netFx({k:'rrs',s:RRG})}}
 // seated bot bodies (host)
 function rrBots(fresh){if(NET.mode==='client')return;for(let i=bots.length-1;i>=0;i--){const b=bots[i];if(b.rrSeat!==undefined){scene.remove(b.root);GOOBS.delete(b.g);bots.splice(i,1)}}
-  const n=RRG.seats.length;RRG.seats.forEach((s,i)=>{if(!s.bot)return;const p=rrSeatPos(i,n);const b=new Bot({pos:new V3(p.x*1.12,.18,p.z*1.12),fur:(i*3+1)%FURS.length,npc:true});b.rrSeat=i;b._ragdoll=true;b.yaw=p.yaw;b.puppet=false;
+  const n=RRG.seats.length;RRG.seats.forEach((s,i)=>{if(!s.bot)return;const p=rrSeatPos(i,n);const b=new Bot({pos:new V3(p.x*1.12,.18,p.z*1.12),fur:(i*3+1)%FURS.length,npc:true});b.rrSeat=i;b._ragdoll=true;b.yaw=p.yaw;b.g.lod(2);b.g.lod=()=>{};b.puppet=false;
     b.update=function(dt){if(!this.alive)return;this.root.position.copy(this.pos);this.root.rotation.set(0,this.yaw,0);this.vel.set(0,0,0);this.g.breathe&&this.g.breathe(dt);
       const up=RRG&&RRG.holder===this.rrSeat?1:0;this.aim=lerp(this.aim||0,up,1-Math.exp(-dt*4));this.g.sh[1].rotation.set(-1.2-1.6*this.aim,0,-.3-.9*this.aim);this.g.el[1].rotation.set(-1.2*this.aim,0,0);this.g.sh[0].rotation.set(-.9,0,.25);this.root.updateMatrixWorld(true)};
     bots.push(b)})}
@@ -3994,7 +3994,7 @@ function rrTick(dt){if(S.map!=='roulette'||!RRV)return;const V=RRV;
   V.board.m.lookAt(camWorld());rrBoard();rrItemMeshes();if(V.peek.t>0){V.peek.t-=dt;if(V.peek.t<=0)V.peek.m.visible=false}
   const n=RRG.seats.length,me=rrMySeat,mine=me>=0&&RRG.turn===me&&RRG.phase==='turn'&&RRG.seats[me].alive&&!RRG.seats[me].out;
   // the table revolver: slides to whoever's turn it is, rises to a bot's temple, hidden while a player holds it
-  {const t=RRG.seats[RRG.turn],p=rrSeatPos(RRG.turn,n);const g=V.gun;let tgt=new V3(p.x*.45,.79,p.z*.45),q=new T.Quaternion().setFromEuler(new T.Euler(-Math.PI/2+.2,p.yaw,0,'YXZ'));
+  {const t=RRG.seats[RRG.turn],p=rrSeatPos(RRG.turn,n);const g=V.gun;let tgt=new V3(p.x*.6,.79,p.z*.6),q=new T.Quaternion().setFromEuler(new T.Euler(-Math.PI/2+.2,p.yaw,0,'YXZ'));
     if(RRG.holder===RRG.turn&&t&&t.bot){const b=bots.find(b=>b.rrSeat===RRG.turn);if(b&&b.alive){const hp=b.g.headG.getWorldPosition(new V3());const side=new V3(-p.z,0,p.x).normalize();tgt=hp.clone().addScaledVector(side,-.16);q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(tgt,hp,new V3(0,1,0)))}}
     g.visible=!(RRG.holder===RRG.turn&&t&&!t.bot);g.position.lerp(tgt,1-Math.exp(-dt*6));g.quaternion.slerp(q,1-Math.exp(-dt*6))}
   if(mode!=='xr'||!inGame)return;
@@ -4005,10 +4005,10 @@ function rrTick(dt){if(S.map!=='roulette'||!RRV)return;const V=RRV;
   else{rrSeated=false;MAP.spawn.set(Math.cos(simT)*2.8,0,Math.sin(simT)*2.8)}
   for(const h of hands){if(h.w!==0&&!h.rrGun){h.w=0;showW()}
     const gp=h.grip>.5,edge=gp&&!h.rrG;h.rrG=gp;
-    if(h.rrGun){const s=rvState(h);s.ch.fill('L');if(!gp&&!h.trig){h.rrGun=0;h.w=0;showW();rrAct({a:'drop'})}
+    if(h.rrGun){const s=rvState(h);s.ch.fill('L');if(!mine){h.rrGun=0;h.w=0;showW()}
       if(s.spinning&&!h.rrSpin){h.rrSpin=1}if(!s.spinning&&h.rrSpin){h.rrSpin=0;rrAct({a:'spin'})}continue}
     if(!edge||!mine)continue;
-    if(V.gun.visible&&V.gun.position.distanceTo(h.pos)<.18){h.rrGun=1;h.w=11;showW();rrAct({a:'grab'});sfx('clack',h.pos,.5);continue}
+    if(V.gun.visible&&V.gun.position.distanceTo(h.pos)<.25){h.rrGun=1;h.w=11;showW();rrAct({a:'grab'});sfx('clack',h.pos,.5);continue}
     for(const sl of V.slots||[])if(sl.i===me&&sl.m.position.distanceTo(h.pos)<.09){if(sl.it==='cash')rrAct({a:'cash'});else rrAct({a:'use',it:sl.it});sfx('tink',h.pos,.4);haptic(h.i,.4,20);break}}}
 // the trigger on my turn asks the table what happens
 {const ra=revolverAction;revolverAction=function(h,press,b){if(S.map==='roulette'&&h.rrGun){if(press&&RRG&&RRG.turn===rrMySeat&&RRG.phase==='turn'){const s=rvState(h);if(s.spinning||s.open>.1)return;s.act=(s.act+1)%6;s.angT-=Math.PI/3;s.hamA=-.75;rrAct({a:'pull'})}return}return ra(h,press,b)}}
