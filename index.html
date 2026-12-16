@@ -1919,7 +1919,7 @@ function makeWater(o={}){const BX=o.box||[-100,-102.5,200,95];const dc=document.
     #include <fog_fragment>
     }`});
   const w=new T.Mesh(new T.PlaneGeometry(BX[2],BX[3]).rotateX(-Math.PI/2),m);w.position.set(BX[0]+BX[2]/2,WATER,BX[1]+BX[3]/2);w.renderOrder=2;w.userData.noRefl=true;return w}
-let reflN=0;function renderReflection(){if(!water||!water.material.uniforms)return;if((reflN++&1)===1)return;camera.updateMatrixWorld();const cp=new V3().setFromMatrixPosition(camera.matrixWorld);if(cp.y<WATER)return;
+let reflN=0;function renderReflection(){if(!water||!water.material.uniforms||PERF.lvl>=1)return;if((reflN++%4)!==0)return;camera.updateMatrixWorld();const cp=new V3().setFromMatrixPosition(camera.matrixWorld);if(cp.y<WATER)return;
   const q=new T.Quaternion();camera.getWorldQuaternion(q);const fwd=new V3(0,0,-1).applyQuaternion(q),up=new V3(0,1,0).applyQuaternion(q);
   mirCam.position.set(cp.x,2*WATER-cp.y,cp.z);const tg=cp.clone().add(fwd);tg.y=2*WATER-tg.y;mirCam.up.set(up.x,-up.y,up.z);mirCam.lookAt(tg);
   mirCam.fov=mode==='xr'?110:camera.fov+20;mirCam.aspect=mode==='xr'?1:camera.aspect;mirCam.updateProjectionMatrix();mirCam.updateMatrixWorld();
@@ -4030,7 +4030,15 @@ function rrTick(dt){if(S.map!=='roulette'||!RRV)return;const V=RRV;
 {const ra=revolverAction;revolverAction=function(h,press,b){if(S.map==='roulette'&&h.rrGun){if(press&&RRG&&RRG.turn===rrMySeat&&RRG.phase==='turn'){const s=rvState(h);if(s.spinning||s.open>.1)return;s.act=(s.act+1)%6;s.angT-=Math.PI/3;s.hamA=-.75;rrAct({a:'pull'})}return}return ra(h,press,b)}}
 {const pf=playFx;playFx=function(d){if(d.k==='rr'){if(NET.mode==='host')rrHost(d,d.from);return}if(d.k==='rrs'){if(NET.mode==='client')rrApply(d.s);return}if(d.k==='rrpk'){if(d.to===myId())rrShowPeek(d.live);return}
   if(d.k==='rrcash'){if(d.to===myId()){achStat('chips',d.c);if(d.c>=100)unlock('rr_cash')}return}return pf(d)}}
-function warmShaders(){try{const cp=camera.getWorldPosition(new V3()),tmp=[];const b=new Bot({id:-97,pos:cp.clone().add(new V3(0,-.4,-2.5))});b.g.sa.forEach(x=>x.visible=true);b.g.capA.forEach(x=>x.visible=true);
+/* ---- performance: trim what the shadow and reflection passes draw, and step quality down if frames drop ---- */
+const PERF={lvl:0,ema:13.9,last:0,slowT:0,fastT:0};
+function perfTune(){let n=0;world.traverse(o=>{if(!(o.isMesh||o.isInstancedMesh))return;const g=o.geometry;if(!g)return;const t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);
+    if((o.isInstancedMesh&&o.count>120)||t>30000){if(o.castShadow){o.castShadow=false;n++}o.layers.disable(1)}});
+  for(const a of fpArms)for(const p of a.parts){if(p.hi)p.hi.castShadow=false}renderer.shadowMap.needsUpdate=true;return n}
+function perfTick(){const now=performance.now(),d=PERF.last?now-PERF.last:13.9;PERF.last=now;if(d>200||mode!=='xr')return;PERF.ema+=(d-PERF.ema)*.05;
+  const slow=PERF.ema>17.5;PERF.slowT=slow?PERF.slowT+d:0;
+  if(PERF.slowT>3000&&PERF.lvl<2){PERF.lvl++;PERF.slowT=0;if(PERF.lvl===2){sun.castShadow=false;world.traverse(o=>{if(o.isInstancedMesh&&o.count>1500){o.userData.fullCount=o.userData.fullCount||o.count;o.count=Math.floor(o.count*.5)}})}console.log('perf level',PERF.lvl)}}
+function warmShaders(){perfTune();try{const cp=camera.getWorldPosition(new V3()),tmp=[];const b=new Bot({id:-97,pos:cp.clone().add(new V3(0,-.4,-2.5))});b.g.sa.forEach(x=>x.visible=true);b.g.capA.forEach(x=>x.visible=true);
   for(const[g_,m_]of[[GIBG.organ,GIBM.liver],[GIBG.organ,GIBM.heart],[GIBG.gut,GIBM.gut],[GIBG.bone,XM.bone],[GIBG.chunk,XM.muscle],[GIBG.chunk,XM.fat]]){const x=new T.Mesh(g_,m_);x.position.copy(cp).add(new V3(rnd()-.5,-.5,-2.5));x.scale.setScalar(.05);scene.add(x);tmp.push(x)}
   if(SKEL)for(const k in SKEL.G)for(const m of SKEL.G[k]){const x=new T.Mesh(m.geo,m.mat);x.position.copy(cp).add(new V3(0,-60,0));scene.add(x);tmp.push(x)}
   if(VAPE){const x=VAPE.proto.clone(true);x.position.copy(cp).add(new V3(0,-.5,-2));scene.add(x);tmp.push(x)}
@@ -4145,7 +4153,7 @@ function gameFrame(){const dt=Math.min(clock.getDelta(),.05);if(!MAP)return;aero
   world.children.forEach(o=>{if(o.userData.smoke)o.material.uniforms.uScale.value=scl});interiorMat.uniforms.uTime.value=simT;if(sun.userData.dir)DEFU.uSunW.value.copy(sun.userData.dir);
   if(CLOCK.length){const d=new Date(),mi=d.getMinutes()+d.getSeconds()/60,hr=d.getHours()%12+mi/60;for(const c of CLOCK){c.hh.rotation.z=-hr/12*Math.PI*2;c.mh.rotation.z=-mi/60*Math.PI*2}}
   if(AC){const l=AC.listener,f=new V3(0,0,-1).applyQuaternion(camera.getWorldQuaternion(new T.Quaternion()));if(l.positionX){l.positionX.value=cw.x;l.positionY.value=cw.y;l.positionZ.value=cw.z;l.forwardX.value=f.x;l.forwardY.value=f.y;l.forwardZ.value=f.z;l.upX.value=0;l.upY.value=1;l.upZ.value=0}}
-  renderer.shadowMap.needsUpdate=(shadowN++%3===0);renderReflection();renderer.render(scene,camera)}
+  renderer.shadowMap.needsUpdate=(shadowN++%(PERF.lvl>=1?8:4)===0);perfTick();renderReflection();renderer.render(scene,camera)}
 
 /* =====================================================================
    START: load into VR, then the menu opens inside the headset
@@ -4190,7 +4198,7 @@ async function loadAll(){applyGore();await sculptAll(f=>{$('#prog').style.width=
     for(const[g_,m_]of[[GIBG.organ,GIBM.liver],[GIBG.organ,GIBM.heart],[GIBG.gut,GIBM.gut],[GIBG.bone,XM.bone],[GIBG.chunk,XM.muscle],[GIBG.chunk,XM.fat]]){const x=new T.Mesh(g_,m_);x.position.copy(_cp).add(new V3(rnd()-.5,0,-2.5));x.scale.setScalar(.05);x.castShadow=true;scene.add(x);_tmp.push(x)}
     if(typeof POOLMAT!=='undefined'){const x=new T.Mesh(new T.CircleGeometry(.5,8).rotateX(-Math.PI/2),POOLMAT);x.position.copy(_cp).add(new V3(0,-1,-2));scene.add(x);_tmp.push(x)}
     renderer.compile(scene,camera);try{renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera)}catch(e){}
-    scene.remove(_dp.g);scene.remove(_pb.root);GOOBS.delete(_pb.g);for(const x of _tmp)scene.remove(x);setTimeout(loadSkel,500);setTimeout(loadVape,900)}catch(e){console.warn('precompile skipped',e)}finally{hands.forEach(h=>h.weps.forEach((w,i)=>{if(w)w.visible=i===h.w}))}
+    scene.remove(_dp.g);scene.remove(_pb.root);GOOBS.delete(_pb.g);for(const x of _tmp)scene.remove(x);setTimeout(loadSkel,500);setTimeout(loadVape,900);setTimeout(()=>{try{perfTune()}catch(e){}},1200)}catch(e){console.warn('precompile skipped',e)}finally{hands.forEach(h=>h.weps.forEach((w,i)=>{if(w)w.visible=i===h.w}))}
   ready=true;syncBtn();
   $('#note').textContent=xrOK?'Ready. Put on your headset and press Load into game.':'No VR headset found. Open this page in the Meta Quest Browser to play.'}
 </script>
