@@ -3970,11 +3970,11 @@ function rrBots(fresh){if(NET.mode==='client')return;for(let i=bots.length-1;i>=
       const up=RRG&&RRG.holder===this.rrSeat?1:0;this.aim=lerp(this.aim||0,up,1-Math.exp(-dt*4));this.g.sh[1].rotation.set(-1.2-1.6*this.aim,0,-.3-.9*this.aim);this.g.el[1].rotation.set(-1.2*this.aim,0,0);this.g.sh[0].rotation.set(-.9,0,.25);this.root.updateMatrixWorld(true)};
     bots.push(b)})}
 // apply a state everywhere (render side)
-let rrLastSeq=-1,rrMySeat=-1,rrSeated=false;
+let rrLastSeq=-1,rrMySeat=-1,rrSeated=false,rrWasMine=false;
 function rrApply(st){if(S.map!=='roulette')return;RRG=st;rrSeats();const me=RRG.seats.findIndex(s=>s.id===myId());if(me!==rrMySeat){rrMySeat=me;rrSeated=false}
   const L=RRG.last;if(L&&L.seq!==rrLastSeq){rrLastSeq=L.seq;const n=RRG.seats.length,p=rrSeatPos(L.i,n),hp=new V3(p.x*1.05,1.15,p.z*1.05);
     if(L.live){sfx('shot',hp,1.2);if(L.blocked){sfx('tink',hp,1);RRG.msg=RRG.seats[L.i].name+"'s shield saved them";RRG.msgT=2}}else{sfx('click',hp,1)}
-    if(L.id===myId()){for(const h of hands)if(h.rrGun){h.rrGun=0;h.w=0;showW()}if(L.live&&!L.blocked){const d=new V3(0,0,-1).applyQuaternion(camera.getWorldQuaternion(new T.Quaternion()));bleed(camWorld(),d,1.4);playerDeath('roulette',d)}else if(!L.live)haptic(0,.3,20)}}
+    if(L.id===myId()){if(L.live&&!L.blocked){const d=new V3(0,0,-1).applyQuaternion(camera.getWorldQuaternion(new T.Quaternion()));bleed(camWorld(),d,1.4);playerDeath('roulette',d)}else if(!L.live)haptic(0,.3,20)}}
   if(RRG.winner!==undefined&&RRG.phase==='end'&&RRG.seats[RRG.winner]?.id===myId()){}}
 function rrShowPeek(live){const P_=RRV&&RRV.peek;if(!P_)return;const g=P_.c.getContext('2d');g.clearRect(0,0,256,80);g.fillStyle='rgba(0,0,0,.8)';g.beginPath();g.roundRect(0,0,256,80,18);g.fill();g.fillStyle=live?'#ff4a4a':'#7cff7a';g.font='800 34px Outfit,system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(live?'NEXT: LIVE':'NEXT: BLANK',128,42);P_.tx.needsUpdate=true;P_.m.visible=true;P_.t=3}
 function rrBoard(){const B=RRV.board;if(!RRG)return;const s=RRG.seats[RRG.turn],me=RRG.seats[rrMySeat];const key=[RRG.phase,RRG.turn,Math.ceil(RRG.t),RRG.msgT>0?RRG.msg:'',RRG.seats.map(s=>s.chips+':'+s.alive+s.out+s.items.join()+s.shield).join('|'),RRG.sudden,RRG.mult].join('/');if(key===B.last)return;B.last=key;const g=B.g;
@@ -3991,11 +3991,12 @@ function rrBoard(){const B=RRV.board;if(!RRG)return;const s=RRG.seats[RRG.turn],
 const RRTOK={};function rrTokenMats(it){if(RRTOK[it])return RRTOK[it];const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');const col='#'+RRITEMS[it][1].toString(16).padStart(6,'0');g.fillStyle=col;g.fillRect(0,0,128,128);g.fillStyle='#1a1208';g.font='800 '+(it==='shield'?30:40)+'px Outfit,system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(RRITEMS[it][0],64,66);
   const tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;const side=new T.MeshStandardMaterial({color:RRITEMS[it][1],emissive:RRITEMS[it][1],emissiveIntensity:.3,roughness:.4}),top=new T.MeshStandardMaterial({map:tx,emissive:0xffffff,emissiveMap:tx,emissiveIntensity:.35,roughness:.4});
   return RRTOK[it]=[side,side,top,side,side,side]}
-function rrItemMeshes(){const V=RRV,n=RRG.seats.length;const key=RRG.seats.map(s=>s.items.join()+s.chips+s.alive+s.out).join('|')+n;if(key===V.itemKey)return;V.itemKey=key;V.items.clear();V.slots=[];
+function rrItemMeshes(){const V=RRV,n=RRG.seats.length;const key=RRG.seats.map(s=>s.items.join()+s.chips+s.alive+s.out).join('|')+n+(VAPE?'v':'')+rrMySeat;if(key===V.itemKey)return;V.itemKey=key;V.items.clear();V.slots=[];V.myVape=null;
   RRG.seats.forEach((s,i)=>{const p=rrSeatPos(i,n),fx=-p.x,fz=-p.z,rx=-fz,rz=fx;const base=new V3(p.x*.62,.77,p.z*.62);
     s.items.forEach((it,k)=>{const off=(k-.5)*.14;const m=new T.Mesh(new T.BoxGeometry(.07,.018,.07),rrTokenMats(it));m.position.set(base.x+rx*off,.78,base.z+rz*off);m.rotation.y=p.yaw;V.items.add(m);V.slots.push({i,it,m})});
     const st=Math.min(12,1+Math.floor(s.chips/20));for(let k=0;k<st;k++){const c=new T.Mesh(new T.CylinderGeometry(.02,.02,.006,14),new T.MeshStandardMaterial({color:k%2?0xe8e0d0:0xb52a2a,roughness:.5}));c.position.set(base.x-fx*.1+rx*.2,.771+k*.0065,base.z-fz*.1+rz*.2);V.items.add(c)}
-    V.slots.push({i,it:'cash',m:{position:new V3(base.x-fx*.1+rx*.2,.8,base.z-fz*.1+rz*.2)}})})}
+    V.slots.push({i,it:'cash',m:{position:new V3(base.x-fx*.1+rx*.2,.8,base.z-fz*.1+rz*.2)}});
+    if(VAPE){const vp=VAPE.proto.clone(true);vp.rotation.set(0,p.yaw,Math.PI/2);vp.position.set(base.x-rx*.22-fx*.06,.79,base.z-rz*.22-fz*.06);V.items.add(vp);if(i===rrMySeat)V.myVape=vp}})}
 function rrTick(dt){if(S.map!=='roulette'||!RRV)return;const V=RRV;
   if(NET.mode!=='client'&&RRG)rrHostTick(dt);if(!RRG)return;
   // the bulb sways a little and flickers
@@ -4005,7 +4006,7 @@ function rrTick(dt){if(S.map!=='roulette'||!RRV)return;const V=RRV;
   // the table revolver: slides to whoever's turn it is, rises to a bot's temple, hidden while a player holds it
   {const t=RRG.seats[RRG.turn],p=rrSeatPos(RRG.turn,n);const g=V.gun;let tgt=new V3(p.x*.6,.79,p.z*.6),q=new T.Quaternion().setFromEuler(new T.Euler(-Math.PI/2+.2,p.yaw,0,'YXZ'));
     if(RRG.holder===RRG.turn&&t&&t.bot){const b=bots.find(b=>b.rrSeat===RRG.turn);if(b&&b.alive){const hp=b.g.headG.getWorldPosition(new V3());const side=new V3(-p.z,0,p.x).normalize();tgt=hp.clone().addScaledVector(side,-.16);q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(tgt,hp,new V3(0,1,0)))}}
-    g.visible=!(RRG.holder===RRG.turn&&t&&!t.bot);g.position.lerp(tgt,1-Math.exp(-dt*6));g.quaternion.slerp(q,1-Math.exp(-dt*6))}
+    g.visible=!!(t&&t.bot);g.position.lerp(tgt,1-Math.exp(-dt*6));g.quaternion.slerp(q,1-Math.exp(-dt*6))}
   if(mode!=='xr'||!inGame)return;
   // keep me in my chair while I'm in the round
   const seated=me>=0&&RRG.seats[me].alive&&!RRG.seats[me].out&&P.alive;P.noMove=seated;
@@ -4013,14 +4014,18 @@ function rrTick(dt){if(S.map!=='roulette'||!RRV)return;const V=RRV;
     const lc=new V3(camera.position.x,0,camera.position.z).applyQuaternion(rig.quaternion);rig.position.set(sx-lc.x,1.2-camera.position.y,sz-lc.z);P.vel.set(0,0,0)}
   else{rrSeated=false;MAP.spawn.set(Math.cos(simT)*2.8,0,Math.sin(simT)*2.8)}
   for(const b of bots)if(b.rrSeat!==undefined&&b.alive&&rnd()<dt/16){const hp=b.g.headG.getWorldPosition(new V3());const d=new V3(-hp.x,0,-hp.z).normalize();puffCloud(hp.addScaledVector(d,.18).add(new V3(0,-.1,0)),d,false)}
-  if(mine&&!hands.some(x=>x.rrGun)&&RRG.holder!==me&&P.alive){const h=hands[1];h.rrGun=1;h.w=11;showW();rrAct({a:'grab'});sfx('clack',h.pos,.6);sfx('bell',null,.5);haptic(0,.6,80);haptic(1,.8,120)}
-  for(const h of hands){{const want=h.i===0?13:0;if(h.w!==want&&!h.rrGun){h.w=want;showW()}}
+  if(mine&&!rrWasMine){sfx('bell',null,.5);haptic(0,.6,80);haptic(1,.8,120)}rrWasMine=mine;
+  // seated: the revolver lives in your right hand (always loaded); the vape sits on the table until you pick it up
+  for(const h of hands){const trigE=h.trig&&!h.rrT;h.rrT=h.trig;
+    if(!seated){if(h.rrGun||h.rrVape){h.rrGun=0;h.rrVape=0}if(h.w!==0){h.w=0;showW()}continue}
+    if(h.i===1){if(!h.rrGun){h.rrGun=1;h.w=11;showW()}const s=rvState(h);s.ch.fill('L');s.open=0;s.openT=0;
+      if(s.spinning&&!h.rrSpin){h.rrSpin=1}if(!s.spinning&&h.rrSpin){h.rrSpin=0;if(mine)rrAct({a:'spin'})}}
+    else{const want=h.rrVape?13:0;if(h.w!==want){h.w=want;showW()}
+      if(trigE){if(h.rrVape){h.rrVape=0;sfx('tink',h.pos,.3)}else if(V.myVape&&V.myVape.visible&&V.myVape.getWorldPosition(new V3()).distanceTo(h.pos)<.18){h.rrVape=1;sfx('clack',h.pos,.35);haptic(h.i,.4,20)}}}
+    if(V.myVape)V.myVape.visible=!hands.some(x=>x.rrVape);
     const gp=h.grip>.5,edge=gp&&!h.rrG;h.rrG=gp;
-    if(h.rrGun){const s=rvState(h);s.ch.fill('L');if(!mine){h.rrGun=0;h.w=0;showW()}
-      if(s.spinning&&!h.rrSpin){h.rrSpin=1}if(!s.spinning&&h.rrSpin){h.rrSpin=0;rrAct({a:'spin'})}continue}
-    if(!edge||!mine)continue;
-    if(V.gun.visible&&V.gun.position.distanceTo(h.pos)<.25){h.rrGun=1;h.w=11;showW();rrAct({a:'grab'});sfx('clack',h.pos,.5);continue}
-    for(const sl of V.slots||[])if(sl.i===me&&sl.m.position.distanceTo(h.pos)<.09){if(sl.it==='cash')rrAct({a:'cash'});else rrAct({a:'use',it:sl.it});sfx('tink',h.pos,.4);haptic(h.i,.4,20);break}}}
+    if(!(edge||(h.i===0&&trigE&&!h.rrVape))||!mine)continue;
+    for(const sl of V.slots||[])if(sl.i===me&&sl.m.position.distanceTo(h.pos)<.1){if(sl.it==='cash')rrAct({a:'cash'});else rrAct({a:'use',it:sl.it});sfx('tink',h.pos,.4);haptic(h.i,.4,20);break}}}
 // the trigger on my turn asks the table what happens
 {const ra=revolverAction;revolverAction=function(h,press,b){if(S.map==='roulette'&&h.rrGun){if(press&&RRG&&RRG.turn===rrMySeat&&RRG.phase==='turn'){const s=rvState(h);if(s.spinning||s.open>.1)return;s.act=(s.act+1)%6;s.angT-=Math.PI/3;s.hamA=-.75;rrAct({a:'pull'})}return}return ra(h,press,b)}}
 {const pf=playFx;playFx=function(d){if(d.k==='rr'){if(NET.mode==='host')rrHost(d,d.from);return}if(d.k==='rrs'){if(NET.mode==='client')rrApply(d.s);return}if(d.k==='rrpk'){if(d.to===myId())rrShowPeek(d.live);return}
@@ -4109,6 +4114,7 @@ function puffCloud(p,d,big){const n=big?46:24;for(let i=0;i<n;i++){const v=d.clo
 function vapeTick(dt){if(mode!=='xr'||!inGame)return;camera.getWorldQuaternion(_vq);_vm.set(0,-.07,-.07).applyQuaternion(_vq).add(camWorld());
   for(const h of hands){const W=h.weps[13];if(!W)continue;const led=W.userData.led;if(h.w!==13||!P.alive){h.vapeT=0;h.vapeC=0;if(led)led.material.opacity=0;continue}
     W.userData.hold.updateWorldMatrix(true,false);_vt.set(0,0,-VAPE_TIP).applyMatrix4(W.userData.hold.matrixWorld);const d=_vt.distanceTo(_vm);
+    if(h.rrVape){h.vapeCD=(h.vapeCD||0)-dt;if(led)led.material.opacity=d<.13?1:0;if(d<.13&&h.vapeCD<=0){h.vapeCD=2.2;const dir=new V3(0,0,-1).applyQuaternion(_vq);sfx('crackle',_vt,.3);puffCloud(_vm.clone(),dir,true);netFx({k:'puff',p:r3(_vm),d:r3(dir)});unlock('cloud');haptic(h.i,.5,60)}continue}
     if(d<.11){const now=performance.now()/1000;if(!h.vapeL||now-h.vapeL>1.5)h.vapeL=now;h.vapeT=(h.vapeT||0)+Math.min(1.5,now-h.vapeL);h.vapeL=now;h.vapeS=(h.vapeS||0)-dt;if(h.vapeS<=0){h.vapeS=.18+rnd()*.1;sfx('crackle',_vt,.18);haptic(h.i,.12,15)}
       if(h.vapeT>=2&&!h.vapeC){h.vapeC=1;haptic(h.i,.6,60);sfx('ping',_vt,.15)}if(led)led.material.opacity=.5+.5*Math.sin(simT*20)}
     else{if(led)led.material.opacity=0;if(h.vapeC&&d>.17){h.vapeC=0;h.vapeT=0;const dir=new V3(0,0,-1).applyQuaternion(_vq);puffCloud(_vm.clone(),dir,true);netFx({k:'puff',p:r3(_vm),d:r3(dir)});unlock('cloud')}else if(!h.vapeC){h.vapeT=Math.max(0,(h.vapeT||0)-dt*2);h.vapeL=0}}}}
