@@ -3883,7 +3883,7 @@ function ammoTick(dt){hipTick();if(mode!=='xr'||!inGame)return;
    RUSSIAN ROULETTE ROOM: a table, a chair for every player, a dim bulb on a wire, darkness all round.
    Host (or solo) runs the round; clients send their actions and get the state back.
    ===================================================================== */
-const RRBLOB={chair:'assets/chair.glb',table:'assets/table.glb',bulb:'assets/bulb.glb'};const glbFetch=u=>fetch(u).then(r=>{if(!r.ok)throw new Error(u+' '+r.status);return r.arrayBuffer()});const RRM={};let RRLOADING=false;
+const RRBLOB={chair:'assets/chair.glb',table:'assets/table.glb',bulb:'assets/bulb.glb'};const glbFetch=u=>{const el=document.getElementById('gb-file-'+u.split('/').pop().replace('.glb',''));if(el)return Promise.resolve(Uint8Array.from(atob(el.textContent.trim()),c=>c.charCodeAt(0)).buffer);return fetch(u).then(r=>{if(!r.ok)throw new Error(u+' '+r.status);return r.arrayBuffer()})};const RRM={};let RRLOADING=false;
 function rrLoadModels(cb){if(RRM.ready){cb&&cb();return}if(RRLOADING){RRM.cbs=(RRM.cbs||[]).concat(cb||[]);return}RRLOADING=true;RRM.cbs=[cb].filter(Boolean);const L=new GLTFLoader();let n=0;
   for(const k in RRBLOB){glbFetch(RRBLOB[k]).then(bin=>L.parse(bin,'',g=>{const s=g.scene;s.updateMatrixWorld(true);
       s.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{if(m.transmission>0){m.transmission=0;m.transparent=true;m.opacity=.45;m.roughness=.05}if(m.map)m.map.anisotropy=ANISO})}});
