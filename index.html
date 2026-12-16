@@ -4006,7 +4006,7 @@ function rrTick(dt){if(S.map!=='roulette'||!RRV)return;const V=RRV;
   // the table revolver: slides to whoever's turn it is, rises to a bot's temple, hidden while a player holds it
   {const t=RRG.seats[RRG.turn],p=rrSeatPos(RRG.turn,n);const g=V.gun;let tgt=new V3(p.x*.6,.79,p.z*.6),q=new T.Quaternion().setFromEuler(new T.Euler(-Math.PI/2+.2,p.yaw,0,'YXZ'));
     if(RRG.holder===RRG.turn&&t&&t.bot){const b=bots.find(b=>b.rrSeat===RRG.turn);if(b&&b.alive){const hp=b.g.headG.getWorldPosition(new V3());const side=new V3(-p.z,0,p.x).normalize();tgt=hp.clone().addScaledVector(side,-.16);q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(tgt,hp,new V3(0,1,0)))}}
-    g.visible=!!(t&&t.bot);g.position.lerp(tgt,1-Math.exp(-dt*6));g.quaternion.slerp(q,1-Math.exp(-dt*6))}
+    g.visible=RRG.turn!==rrMySeat;g.position.lerp(tgt,1-Math.exp(-dt*6));g.quaternion.slerp(q,1-Math.exp(-dt*6))}
   if(mode!=='xr'||!inGame)return;
   // keep me in my chair while I'm in the round
   const seated=me>=0&&RRG.seats[me].alive&&!RRG.seats[me].out&&P.alive;P.noMove=seated;
@@ -4018,7 +4018,7 @@ function rrTick(dt){if(S.map!=='roulette'||!RRV)return;const V=RRV;
   // seated: the revolver lives in your right hand (always loaded); the vape sits on the table until you pick it up
   for(const h of hands){const trigE=h.trig&&!h.rrT;h.rrT=h.trig;
     if(!seated){if(h.rrGun||h.rrVape){h.rrGun=0;h.rrVape=0}if(h.w!==0){h.w=0;showW()}continue}
-    if(h.i===1){if(!h.rrGun){h.rrGun=1;h.w=11;showW()}const s=rvState(h);s.ch.fill('L');s.open=0;s.openT=0;
+    if(h.i===1){const hold=RRG.turn===me&&(RRG.phase==='turn'||RRG.phase==='resolve');if(hold&&!h.rrGun){h.rrGun=1;h.w=11;showW();sfx('clack',h.pos,.5)}else if(!hold&&h.rrGun){h.rrGun=0;h.w=0;showW();sfx('tink',h.pos,.3)}if(!h.rrGun){if(h.w!==0){h.w=0;showW()}continue}const s=rvState(h);s.ch.fill('L');s.open=0;s.openT=0;
       if(s.spinning&&!h.rrSpin){h.rrSpin=1}if(!s.spinning&&h.rrSpin){h.rrSpin=0;if(mine)rrAct({a:'spin'})}}
     else{const want=h.rrVape?13:0;if(h.w!==want){h.w=want;showW()}
       if(trigE){if(h.rrVape){h.rrVape=0;sfx('tink',h.pos,.3)}else if(V.myVape&&V.myVape.visible&&V.myVape.getWorldPosition(new V3()).distanceTo(h.pos)<.18){h.rrVape=1;sfx('clack',h.pos,.35);haptic(h.i,.4,20)}}}
