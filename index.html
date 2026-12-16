@@ -3421,7 +3421,7 @@ function drawArms(){const cw=camWorld(),cy=Math.atan2(-camera.matrixWorld.elemen
     for(const p of arm.parts)for(const v of p.u.uBl.value)v.w=Math.max(0,v.w-.0005)}}
 /* level of detail: hi-res + fur shells only for the closest few characters */
 function updateLOD(){const c=camWorld(),list=[];for(const b of bots)list.push([b.g,b.root.position.distanceTo(c)]);for(const av of avatars())list.push([av.g,av.body.distanceTo(c)]);
-  list.sort((a,b)=>a[1]-b[1]);list.forEach(([g,d],i)=>g.lod(d<3.5?1:2))}
+  list.sort((a,b)=>a[1]-b[1]);list.forEach(([g,d],i)=>g.lod(d<2.2?1:2))}
 
 /* =====================================================================
    MAIN LOOP
@@ -3921,7 +3921,7 @@ function buildRoulette(){R=rng(5);GF=()=>0;WATER=-99;ENVU.uWater.value=-99;
   clearNPCs();if(NET.mode!=='client')rrNewGame()}
 const rrSeatPos=(i,n)=>{const a=(i/n)*Math.PI*2+Math.PI/2;return{x:Math.cos(a)*1.02,z:Math.sin(a)*1.02,yaw:Math.atan2(Math.cos(a),Math.sin(a))}};
 function rrSeats(force){const V=RRV;if(!V||!RRG||!RRM.ready)return;const n=RRG.seats.length;if(!force&&V.seatN===n)return;V.seatN=n;V.chairs.clear();
-  RRG.seats.forEach((s,i)=>{const p=rrSeatPos(i,n),c=rrModel('chair',.92);c.position.set(p.x*1.12,0,p.z*1.12);c.rotation.y=p.yaw+Math.PI;V.chairs.add(c)})}
+  RRG.seats.forEach((s,i)=>{const p=rrSeatPos(i,n),c=rrModel('chair',.92);c.position.set(p.x*1.12,0,p.z*1.12);c.rotation.y=p.yaw;V.chairs.add(c)})}
 function rrHumans(){return[myId(),...[...NET.players.keys()]].filter((v,i,a)=>a.indexOf(v)===i).sort()}
 function rrNewGame(){const H=rrHumans().slice(0,6);const seats=H.map(id=>({id,bot:0,name:id===myId()?(NET.name||'You'):(NET.players.get(id)?.name||'Player'),chips:0}));
   let b=0;while(seats.length<4){seats.push({id:'bot'+b,bot:1,name:['Lefty','Dutch','Ruby','Slim'][b%4]+' (bot)',chips:0});b++}
@@ -3982,13 +3982,18 @@ function rrBoard(){const B=RRV.board;if(!RRG)return;const s=RRG.seats[RRG.turn],
   g.fillStyle=RRG.sudden?'#ff6a6a':'#ffd9a0';g.font='800 40px Outfit,system-ui';g.fillText(RRG.phase==='end'?RRG.msg:(s?(rrMySeat===RRG.turn?'YOUR TURN':s.name+"'s turn"):''),320,50);
   if(RRG.phase==='turn'){g.font='700 30px Outfit,system-ui';g.fillStyle=RRG.t<4?'#ff5a5a':'#e8d4b8';g.fillText(Math.max(0,Math.ceil(RRG.t))+'s   x'+RRG.mult.toFixed(1)+(RRG.dir<0?'   reversed':''),320,95)}
   if(RRG.msgT>0&&RRG.phase!=='end'){g.fillStyle='#ffd24a';g.font='700 26px Outfit,system-ui';g.fillText(RRG.msg,320,132)}
+  else if(RRG.phase==='turn'&&rrMySeat===RRG.turn){g.fillStyle='#9fd8ff';g.font='600 19px Outfit,system-ui';g.fillText('Pull the TRIGGER to take your shot.  Swipe the cylinder to spin it.',320,124);g.fillText('Touch a coloured token to use it, or touch your chips to cash out.',320,146)}
+  else if(rrMySeat>=0&&!RRG.seats[rrMySeat].alive){g.fillStyle='#9a8a7e';g.font='600 20px Outfit,system-ui';g.fillText('You are out. Watch from the dark until the next round.',320,132)}
   g.textAlign='left';RRG.seats.forEach((p,i)=>{const y=172+i*36;g.fillStyle=i===RRG.turn&&RRG.phase==='turn'?'rgba(255,210,74,.18)':'rgba(255,255,255,.05)';g.fillRect(24,y-16,592,32);
     g.fillStyle=p.alive&&!p.out?'#f2e6d6':'#7a6a5e';g.font=(i===rrMySeat?'800 ':'600 ')+'22px Outfit,system-ui';g.fillText((p.alive?(p.out?'cashed ':''):'dead ')+p.name+(p.shield?'  [shield]':''),36,y);
     g.textAlign='right';g.fillStyle='#ffd24a';g.fillText(p.chips+' chips  '+p.items.map(k=>RRITEMS[k][0]).join(' '),604,y);g.textAlign='left'});B.tx.needsUpdate=true}
 // items and chip stacks in front of each seat
+const RRTOK={};function rrTokenMats(it){if(RRTOK[it])return RRTOK[it];const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');const col='#'+RRITEMS[it][1].toString(16).padStart(6,'0');g.fillStyle=col;g.fillRect(0,0,128,128);g.fillStyle='#1a1208';g.font='800 '+(it==='shield'?30:40)+'px Outfit,system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(RRITEMS[it][0],64,66);
+  const tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;const side=new T.MeshStandardMaterial({color:RRITEMS[it][1],emissive:RRITEMS[it][1],emissiveIntensity:.3,roughness:.4}),top=new T.MeshStandardMaterial({map:tx,emissive:0xffffff,emissiveMap:tx,emissiveIntensity:.35,roughness:.4});
+  return RRTOK[it]=[side,side,top,side,side,side]}
 function rrItemMeshes(){const V=RRV,n=RRG.seats.length;const key=RRG.seats.map(s=>s.items.join()+s.chips+s.alive+s.out).join('|')+n;if(key===V.itemKey)return;V.itemKey=key;V.items.clear();V.slots=[];
   RRG.seats.forEach((s,i)=>{const p=rrSeatPos(i,n),fx=-p.x,fz=-p.z,rx=-fz,rz=fx;const base=new V3(p.x*.62,.77,p.z*.62);
-    s.items.forEach((it,k)=>{const off=(k-.5)*.14;const m=new T.Mesh(new T.BoxGeometry(.07,.018,.07),new T.MeshStandardMaterial({color:RRITEMS[it][1],emissive:RRITEMS[it][1],emissiveIntensity:.35,roughness:.4}));m.position.set(base.x+rx*off,.78,base.z+rz*off);m.rotation.y=p.yaw;V.items.add(m);V.slots.push({i,it,m})});
+    s.items.forEach((it,k)=>{const off=(k-.5)*.14;const m=new T.Mesh(new T.BoxGeometry(.07,.018,.07),rrTokenMats(it));m.position.set(base.x+rx*off,.78,base.z+rz*off);m.rotation.y=p.yaw;V.items.add(m);V.slots.push({i,it,m})});
     const st=Math.min(12,1+Math.floor(s.chips/20));for(let k=0;k<st;k++){const c=new T.Mesh(new T.CylinderGeometry(.02,.02,.006,14),new T.MeshStandardMaterial({color:k%2?0xe8e0d0:0xb52a2a,roughness:.5}));c.position.set(base.x-fx*.1+rx*.2,.771+k*.0065,base.z-fz*.1+rz*.2);V.items.add(c)}
     V.slots.push({i,it:'cash',m:{position:new V3(base.x-fx*.1+rx*.2,.8,base.z-fz*.1+rz*.2)}})})}
 function rrTick(dt){if(S.map!=='roulette'||!RRV)return;const V=RRV;
@@ -4008,6 +4013,7 @@ function rrTick(dt){if(S.map!=='roulette'||!RRV)return;const V=RRV;
     const lc=new V3(camera.position.x,0,camera.position.z).applyQuaternion(rig.quaternion);rig.position.set(sx-lc.x,1.2-camera.position.y,sz-lc.z);P.vel.set(0,0,0)}
   else{rrSeated=false;MAP.spawn.set(Math.cos(simT)*2.8,0,Math.sin(simT)*2.8)}
   for(const b of bots)if(b.rrSeat!==undefined&&b.alive&&rnd()<dt/16){const hp=b.g.headG.getWorldPosition(new V3());const d=new V3(-hp.x,0,-hp.z).normalize();puffCloud(hp.addScaledVector(d,.18).add(new V3(0,-.1,0)),d,false)}
+  if(mine&&!hands.some(x=>x.rrGun)&&RRG.holder!==me&&P.alive){const h=hands[1];h.rrGun=1;h.w=11;showW();rrAct({a:'grab'});sfx('clack',h.pos,.6);sfx('bell',null,.5);haptic(0,.6,80);haptic(1,.8,120)}
   for(const h of hands){{const want=h.i===0?13:0;if(h.w!==want&&!h.rrGun){h.w=want;showW()}}
     const gp=h.grip>.5,edge=gp&&!h.rrG;h.rrG=gp;
     if(h.rrGun){const s=rvState(h);s.ch.fill('L');if(!mine){h.rrGun=0;h.w=0;showW()}
@@ -4019,7 +4025,12 @@ function rrTick(dt){if(S.map!=='roulette'||!RRV)return;const V=RRV;
 {const ra=revolverAction;revolverAction=function(h,press,b){if(S.map==='roulette'&&h.rrGun){if(press&&RRG&&RRG.turn===rrMySeat&&RRG.phase==='turn'){const s=rvState(h);if(s.spinning||s.open>.1)return;s.act=(s.act+1)%6;s.angT-=Math.PI/3;s.hamA=-.75;rrAct({a:'pull'})}return}return ra(h,press,b)}}
 {const pf=playFx;playFx=function(d){if(d.k==='rr'){if(NET.mode==='host')rrHost(d,d.from);return}if(d.k==='rrs'){if(NET.mode==='client')rrApply(d.s);return}if(d.k==='rrpk'){if(d.to===myId())rrShowPeek(d.live);return}
   if(d.k==='rrcash'){if(d.to===myId()){achStat('chips',d.c);if(d.c>=100)unlock('rr_cash')}return}return pf(d)}}
-{const bm=buildMap;buildMap=function(name){sun.castShadow=true;P.noMove=false;RRV=null;RRG=null;rrMySeat=-1;for(const h of hands)if(h.rrGun){h.rrGun=0;h.w=0}const r=bm(name);return r}}
+function warmShaders(){try{const cp=camera.getWorldPosition(new V3()),tmp=[];const b=new Bot({id:-97,pos:cp.clone().add(new V3(0,-.4,-2.5))});b.g.sa.forEach(x=>x.visible=true);b.g.capA.forEach(x=>x.visible=true);
+  for(const[g_,m_]of[[GIBG.organ,GIBM.liver],[GIBG.organ,GIBM.heart],[GIBG.gut,GIBM.gut],[GIBG.bone,XM.bone],[GIBG.chunk,XM.muscle],[GIBG.chunk,XM.fat]]){const x=new T.Mesh(g_,m_);x.position.copy(cp).add(new V3(rnd()-.5,-.5,-2.5));x.scale.setScalar(.05);scene.add(x);tmp.push(x)}
+  if(SKEL)for(const k in SKEL.G)for(const m of SKEL.G[k]){const x=new T.Mesh(m.geo,m.mat);x.position.copy(cp).add(new V3(0,-60,0));scene.add(x);tmp.push(x)}
+  if(VAPE){const x=VAPE.proto.clone(true);x.position.copy(cp).add(new V3(0,-.5,-2));scene.add(x);tmp.push(x)}
+  b.g.lod(1);renderer.compile(scene,camera);b.g.lod(2);renderer.compile(scene,camera);scene.remove(b.root);GOOBS.delete(b.g);for(const x of tmp)scene.remove(x)}catch(e){console.warn('warm',e)}}
+{const bm=buildMap;buildMap=function(name){sun.castShadow=true;P.noMove=false;RRV=null;RRG=null;rrMySeat=-1;for(const h of hands)if(h.rrGun){h.rrGun=0;h.w=0}const r=bm(name);setTimeout(warmShaders,60);if(name==='roulette')setTimeout(warmShaders,1500);return r}}
 /* =====================================================================
    SHOT-OPEN BODIES: a gunshot death strips the monke down to an anatomical corpse
    (upper body only: torso muscles, ribs and spine, arm bones and muscle, skull, eyes and brain)
@@ -4072,9 +4083,10 @@ function skelify(b){if(!SKEL||!b||b.skel||S.gore===2)return;b.skel=1;const g=b.g
   for(const p of g.parts){p.setLOD=()=>{};p.g.traverse(x=>{if(x.isMesh||x.isInstancedMesh)x.visible=false})}g.lod=()=>{};
   // a wet spray as the skin comes away
   const c=b.root.localToWorld(new V3(0,S0.y-.15,0));goreBurst(c,new V3(0,.6,0),1.6,b.vel);sfx('squelch',c,1);sfx('wet',c,.9)}
-// gunshot deaths (revolver, nails) strip the body
+// every death strips the body down to the anatomy (unless acid is melting it)
+{const kb=killBot;killBot=function(b,dir,spd){try{if(b&&b.alive&&!(b.g.acid&&b.g.acid.spots&&b.g.acid.spots.some(s=>s.d>.6)))skelify(b)}catch(e){console.warn('skelify',e)}return kb(b,dir,spd)}}
 {const hb=hitBot;hitBot=function(b,o){const was=b.alive;const r=hb(b,o);try{if(was&&!b.alive&&o&&o.wound==='hole')skelify(b)}catch(e){console.warn('skelify',e)}return r}}
-{const sr=spawnRagdoll;spawnRagdoll=function(pos,yaw,fur,dir,burst,shot){if(!shot)return sr(pos,yaw,fur,dir,burst);
+{const sr=spawnRagdoll;spawnRagdoll=function(pos,yaw,fur,dir,burst,shot){shot=true;
   try{const b=new Bot({id:-99,pos:pos.clone(),fur});b.yaw=yaw;b.root.rotation.y=yaw;b.root.position.copy(pos);b.root.updateMatrixWorld(true);b.vel.copy(dir).multiplyScalar(2);b._ragdoll=true;skelify(b);const k0=KOs;
     if(burst){b._burst=true;decap(b,dir,6)}else killBot(b,dir,7);KOs=k0;setTimeout(()=>GOOBS.delete(b.g),30000);return b}catch(e){console.warn('ragdoll',e)}}}
 /* =====================================================================
